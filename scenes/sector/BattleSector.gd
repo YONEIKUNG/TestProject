@@ -20,6 +20,7 @@ const SQUADRON_SCENE: PackedScene = preload("res://scenes/units/SquadronAnchor.t
 static var DESTROYER_DATA: ShipData = preload("res://data/destroyer.tres")
 static var CRUISER_DATA: ShipData = preload("res://data/cruiser.tres")
 static var BATTLESHIP_DATA: ShipData = preload("res://data/battleship.tres")
+static var CARRIER_DATA: ShipData = preload("res://data/carrier.tres")
 
 @export var min_facing_drag_distance: float = 16.0
 @export var multi_squadron_padding: float = 135.0
@@ -86,9 +87,14 @@ var _box_current_world: Vector2 = Vector2.ZERO
 var _is_formation_dragging: bool = false
 var _formation_drag_origin_world: Vector2 = Vector2.ZERO
 var _formation_drag_current_world: Vector2 = Vector2.ZERO
+var _formation_drag_angle_delta: float = 0.0
+var _formation_drag_last_mouse_x: float = 0.0
 var _formation_drag_squadrons: Array[SquadronAnchor] = []
 var _formation_drag_start_positions: Dictionary = {} # int sq_id -> Vector2
 var _formation_drag_start_facings: Dictionary = {} # int sq_id -> float
+
+var _last_hotkey_slot: int = -1
+var _last_hotkey_time_ms: int = 0
 
 var _tactical_overlay_forced: bool = false
 var _tactical_overlay_active: bool = false
@@ -107,6 +113,7 @@ func _ready() -> void:
 		return
 
 	CommandBus.group_move_ordered.connect(_on_group_move_ordered)
+	CommandBus.group_unified_formation_ordered.connect(_on_group_unified_formation_ordered)
 	CommandBus.squadron_stop_ordered.connect(_on_squadron_stop_ordered)
 
 	if use_inspector_setup and not squadron_configs.is_empty():
@@ -135,6 +142,8 @@ func _exit_tree() -> void:
 		return
 	if CommandBus.group_move_ordered.is_connected(_on_group_move_ordered):
 		CommandBus.group_move_ordered.disconnect(_on_group_move_ordered)
+	if CommandBus.group_unified_formation_ordered.is_connected(_on_group_unified_formation_ordered):
+		CommandBus.group_unified_formation_ordered.disconnect(_on_group_unified_formation_ordered)
 	if CommandBus.squadron_stop_ordered.is_connected(_on_squadron_stop_ordered):
 		CommandBus.squadron_stop_ordered.disconnect(_on_squadron_stop_ordered)
 
@@ -192,6 +201,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_pause"):
 		SimulationClock.toggle_pause()
 		return
+	if event.is_action_pressed("focus_selected"):
+		focus_camera_on_selection()
+		return
+	if event.is_action_pressed("toggle_lock_facing"):
+		toggle_lock_facing_on_selected()
+		return
 	if event.is_action_pressed("stop_selected"):
 		_issue_stop_to_selected()
 		return
@@ -233,13 +248,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mouse_event.pressed:
 				if _is_formation_dragging:
 					cancel_formation_drag()
+				elif tactical_hud != null and tactical_hud.is_air_wing_panel_open() and not tactical_hud.get_selected_air_wings().is_empty():
+					handle_wing_right_click_order(get_global_mouse_position())
 				else:
 					_begin_order_drag()
 			elif _is_dragging_order:
 				_commit_order_drag(mouse_event.shift_pressed)
 	elif event is InputEventMouseMotion:
 		if _is_formation_dragging:
-			update_formation_drag_at(get_global_mouse_position())
+			var mm: InputEventMouseMotion = event as InputEventMouseMotion
+			update_formation_drag_at(get_global_mouse_position(), mm.ctrl_pressed)
 		elif _is_dragging_order:
 			_drag_current_world = get_global_mouse_position()
 			queue_redraw()
@@ -417,8 +435,11 @@ func spawn_from_setup_specs(specs: Array[Dictionary]) -> void:
 			var col: int = i % 5
 			var row: int = floori(float(i) / 5.0)
 			var cols_in_row: int = mini(5, count - row * 5)
-			var start_x: float = -120.0 - float(cols_in_row - 1) * 130.0
-			desired_pos = Vector2(start_x + float(col) * 260.0, 40.0 + float(row) * 320.0)
+			# Wide >= 520 px default spawn spacing so 4-10 Squadrons never overlap on frame 0.
+			var spacing_x: float = 540.0
+			var spacing_y: float = 540.0
+			var start_x: float = -float(cols_in_row - 1) * spacing_x * 0.5
+			desired_pos = Vector2(start_x + float(col) * spacing_x, 40.0 + float(row) * spacing_y)
 
 		sq.position = desired_pos
 		add_child(sq)
@@ -522,7 +543,12 @@ func handle_number_hotkey(
 			hotkeys_changed.emit()
 		return
 
-	# Default / Custom selection for keys 1-9, 0 (slot 10).
+	# Default / Custom selection for keys 1-9, 0 (slot 10) with double-tap camera focus.
+	var now_ms: int = Time.get_ticks_msec()
+	var is_double_tap: bool = (not shift_held) and (_last_hotkey_slot == slot_num) and ((now_ms - _last_hotkey_time_ms) <= 350)
+	_last_hotkey_slot = slot_num
+	_last_hotkey_time_ms = now_ms
+
 	if custom_group_bindings.has(slot_num):
 		var raw_ids: Array = custom_group_bindings[slot_num]
 		var valid_ids: Array[int] = []
@@ -540,11 +566,81 @@ func handle_number_hotkey(
 			_sort_selected_ids()
 			_apply_selection_visuals()
 			selection_changed.emit(selected_squadron_ids.duplicate())
+			if is_double_tap:
+				focus_camera_on_selection()
 		return
 
 	# Unbound number key selects Squadron with matching squadron_id (1..10).
 	if get_squadron_by_id(slot_num) != null:
 		select_squadron_by_click(slot_num, shift_held)
+		if is_double_tap:
+			focus_camera_on_selection()
+
+
+func is_selection_bound_group(ids: Array[int] = []) -> bool:
+	var target_ids: Array[int] = selected_squadron_ids if ids.is_empty() else ids
+	if target_ids.size() < 2:
+		return false
+	var sorted_sel: Array[int] = target_ids.duplicate()
+	sorted_sel.sort()
+	for slot_key: Variant in custom_group_bindings.keys():
+		var raw: Array = custom_group_bindings[slot_key] as Array
+		if raw.size() != sorted_sel.size():
+			continue
+		var sorted_bound: Array[int] = []
+		for item: Variant in raw:
+			sorted_bound.append(int(item))
+		sorted_bound.sort()
+		if sorted_bound == sorted_sel:
+			return true
+	return false
+
+
+func get_active_unified_group_for_selection(selected: Array[SquadronAnchor]) -> GroupAnchor:
+	if selected.size() < 2:
+		return null
+	for grp: GroupAnchor in group_anchors:
+		if is_instance_valid(grp) and grp.is_unified_formation and grp.matches_members(selected):
+			return grp
+	return null
+
+
+func break_unified_group_for_squadron(sq: SquadronAnchor) -> void:
+	for grp: GroupAnchor in group_anchors:
+		if is_instance_valid(grp) and grp.is_unified_formation and grp.member_squadrons.has(sq):
+			grp.clear_group()
+
+
+func focus_camera_on_selection() -> Vector2:
+	var selected: Array[SquadronAnchor] = get_selected_squadrons()
+	if selected.is_empty():
+		return camera_rig._target_position if camera_rig != null else Vector2.ZERO
+
+	var focus_pos: Vector2 = Vector2.ZERO
+	if selected.size() == 1:
+		var sq: SquadronAnchor = selected[0]
+		focus_pos = (
+			sq.flagship.global_position
+			if (sq.flagship != null and is_instance_valid(sq.flagship))
+			else sq.global_position
+		)
+	else:
+		for sq: SquadronAnchor in selected:
+			focus_pos += sq.global_position
+		focus_pos /= float(selected.size())
+
+	if camera_rig != null:
+		camera_rig.focus_world_position(focus_pos)
+	return focus_pos
+
+
+func toggle_lock_facing_on_selected() -> void:
+	var selected: Array[SquadronAnchor] = get_selected_squadrons()
+	if selected.is_empty():
+		return
+	var next_lock: bool = not selected[0].lock_facing
+	for sq: SquadronAnchor in selected:
+		CommandBus.issue_lock_facing_order(sq.squadron_id, next_lock)
 
 
 func get_custom_hotkey_badges_for_squadron(squadron_id: int) -> Array[int]:
@@ -645,8 +741,10 @@ func step_arrow_pad_hold(delta: float) -> void:
 		return
 
 	_arrow_hold_elapsed += delta
-	for sq: SquadronAnchor in selected:
-		_detach_squadron_from_groups(sq)
+	var unified_grp: GroupAnchor = get_active_unified_group_for_selection(selected)
+	if unified_grp == null:
+		for sq: SquadronAnchor in selected:
+			_detach_squadron_from_groups(sq)
 
 	if _arrow_hold_local_dir.length_squared() > 0.01:
 		var min_max_speed: float = INF
@@ -657,14 +755,27 @@ func step_arrow_pad_hold(delta: float) -> void:
 		var hold_speed: float = min_max_speed * arrow_pad_hold_speed_ratio
 		var step_dist: float = hold_speed * delta
 		_arrow_hold_applied_dist += step_dist
-		for sq: SquadronAnchor in selected:
-			var world_step: Vector2 = _arrow_hold_local_dir.rotated(sq.rotation) * step_dist
-			CommandBus.issue_nudge_order(sq.squadron_id, world_step)
+		if unified_grp != null:
+			unified_grp.nudge_unified_group(_arrow_hold_local_dir.rotated(unified_grp.rotation) * step_dist)
+		elif selected.size() >= 2:
+			# Exception 2: Arrow Pad moves entire Group cohesively along shared Group heading.
+			var heading_sum: Vector2 = Vector2.ZERO
+			for sq: SquadronAnchor in selected:
+				heading_sum += Vector2.RIGHT.rotated(sq.rotation)
+			var shared_rot: float = heading_sum.angle() if heading_sum.length_squared() > 0.01 else selected[0].rotation
+			var world_step: Vector2 = _arrow_hold_local_dir.rotated(shared_rot) * step_dist
+			for sq: SquadronAnchor in selected:
+				CommandBus.issue_nudge_order(sq.squadron_id, world_step)
+		else:
+			var world_step: Vector2 = _arrow_hold_local_dir.rotated(selected[0].rotation) * step_dist
+			CommandBus.issue_nudge_order(selected[0].squadron_id, world_step)
 	elif absf(_arrow_hold_rot_sign) > 0.01:
 		var step_deg: float = _arrow_hold_rot_sign * arrow_pad_hold_rotate_deg_sec * delta
 		_arrow_hold_applied_rot_deg += absf(step_deg)
 		var step_rad: float = deg_to_rad(step_deg)
-		if selected.size() == 1:
+		if unified_grp != null:
+			unified_grp.rotate_unified_group(step_rad)
+		elif selected.size() == 1:
 			CommandBus.issue_rotate_order(selected[0].squadron_id, step_rad)
 		else:
 			var centroid: Vector2 = Vector2.ZERO
@@ -768,6 +879,8 @@ func begin_formation_drag_at(world_pos: Vector2) -> bool:
 	_is_formation_dragging = true
 	_formation_drag_origin_world = world_pos
 	_formation_drag_current_world = world_pos
+	_formation_drag_angle_delta = 0.0
+	_formation_drag_last_mouse_x = world_pos.x
 	_formation_drag_squadrons = selected.duplicate()
 	_formation_drag_start_positions.clear()
 	_formation_drag_start_facings.clear()
@@ -778,10 +891,15 @@ func begin_formation_drag_at(world_pos: Vector2) -> bool:
 	return true
 
 
-func update_formation_drag_at(world_pos: Vector2) -> void:
+func update_formation_drag_at(world_pos: Vector2, ctrl_held: bool = false) -> void:
 	if not _is_formation_dragging:
 		return
-	_formation_drag_current_world = world_pos
+	if ctrl_held:
+		var dx: float = world_pos.x - _formation_drag_last_mouse_x
+		_formation_drag_angle_delta = wrapf(_formation_drag_angle_delta + dx * 0.008, -PI, PI)
+	else:
+		_formation_drag_current_world = world_pos
+	_formation_drag_last_mouse_x = world_pos.x
 	queue_redraw()
 
 
@@ -789,6 +907,7 @@ func cancel_formation_drag() -> void:
 	if not _is_formation_dragging:
 		return
 	_is_formation_dragging = false
+	_formation_drag_angle_delta = 0.0
 	_formation_drag_squadrons.clear()
 	_formation_drag_start_positions.clear()
 	_formation_drag_start_facings.clear()
@@ -800,6 +919,7 @@ func commit_formation_drag(queue_waypoint: bool = false) -> bool:
 		return false
 
 	var delta_world: Vector2 = _formation_drag_current_world - _formation_drag_origin_world
+	var angle_delta: float = _formation_drag_angle_delta
 	var active_members: Array[SquadronAnchor] = []
 	for sq: SquadronAnchor in _formation_drag_squadrons:
 		if is_instance_valid(sq):
@@ -809,18 +929,18 @@ func commit_formation_drag(queue_waypoint: bool = false) -> bool:
 	var saved_facings: Dictionary = _formation_drag_start_facings.duplicate()
 	cancel_formation_drag()
 
-	if active_members.is_empty() or delta_world.length() < 4.0:
+	if active_members.is_empty() or (delta_world.length() < 4.0 and absf(angle_delta) < 0.02):
 		return false
 
 	if active_members.size() == 1:
 		var sq: SquadronAnchor = active_members[0]
 		var start_p: Vector2 = saved_positions[sq.squadron_id] as Vector2
-		var start_f: float = float(saved_facings[sq.squadron_id])
+		var start_f: float = wrapf(float(saved_facings[sq.squadron_id]) + angle_delta, -PI, PI)
 		var dest: Vector2 = sq.clamp_point_outside_obstacles(start_p + delta_world)
 		CommandBus.issue_move_order(sq.squadron_id, dest, start_f, queue_waypoint)
 		return true
 
-	# Group Pure Translation: preserve exact relative layout & current facing with zero -Y jump.
+	# Exception 3: Alt+Left-Drag (+ optional Ctrl rotation) moves Group cohesively preserving relative layout.
 	var centroid: Vector2 = Vector2.ZERO
 	var heading_sum: Vector2 = Vector2.ZERO
 	var ids: Array[int] = []
@@ -831,11 +951,12 @@ func commit_formation_drag(queue_waypoint: bool = false) -> bool:
 		heading_sum += Vector2.RIGHT.rotated(start_f)
 		ids.append(sq.squadron_id)
 	centroid /= float(active_members.size())
-	var group_facing: float = (
+	var base_facing: float = (
 		heading_sum.angle()
 		if heading_sum.length_squared() > 0.01
 		else float(saved_facings[active_members[0].squadron_id])
 	)
+	var group_facing: float = wrapf(base_facing + angle_delta, -PI, PI)
 	CommandBus.issue_group_move_order(ids, centroid + delta_world, group_facing, queue_waypoint, true)
 	return true
 
@@ -897,6 +1018,51 @@ func get_selected_combat_summary() -> Dictionary:
 	}
 
 
+func handle_wing_right_click_order(world_pos: Vector2) -> bool:
+	if tactical_hud == null or not tactical_hud.is_air_wing_panel_open():
+		return false
+	var sel_wings: Array[StrikeWingUnit] = tactical_hud.get_selected_air_wings()
+	if sel_wings.is_empty():
+		return false
+
+	var hit_target: Node2D = _pick_wing_target_at_world_pos(world_pos)
+	var armed: int = tactical_hud.get_armed_wing_order()
+	if armed == int(StrikeWingUnit.WingOrder.INTERCEPT) or armed == int(StrikeWingUnit.WingOrder.STRIKE):
+		var all_ids: Array[int] = []
+		for w: StrikeWingUnit in sel_wings:
+			all_ids.append(w.get_instance_id())
+		CommandBus.issue_wing_order(all_ids, armed, world_pos, hit_target)
+		tactical_hud.clear_armed_wing_order()
+		return true
+
+	# Default role-based Right-Click dispatch: Fighters -> INTERCEPT, Bombers -> STRIKE (does NOT move Ships).
+	var fighter_ids: Array[int] = []
+	var bomber_ids: Array[int] = []
+	for w: StrikeWingUnit in sel_wings:
+		if w.wing_type == StrikeWingUnit.WingType.FIGHTER:
+			fighter_ids.append(w.get_instance_id())
+		else:
+			bomber_ids.append(w.get_instance_id())
+
+	if not fighter_ids.is_empty():
+		CommandBus.issue_wing_order(fighter_ids, StrikeWingUnit.WingOrder.INTERCEPT, world_pos, hit_target)
+	if not bomber_ids.is_empty():
+		CommandBus.issue_wing_order(bomber_ids, StrikeWingUnit.WingOrder.STRIKE, world_pos, hit_target)
+	return true
+
+
+func _pick_wing_target_at_world_pos(world_pos: Vector2) -> Node2D:
+	# 1. Check airborne StrikeWingUnits first (for Fighter INTERCEPT).
+	for sq: SquadronAnchor in squadrons:
+		if not is_instance_valid(sq) or selected_squadron_ids.has(sq.squadron_id):
+			continue
+		for w: StrikeWingUnit in sq.get_air_wings():
+			if w.visible and w.global_position.distance_to(world_pos) <= 34.0:
+				return w
+	# 2. Check DummyTarget, other Squadrons, and SectorObstacles.
+	return pick_lockable_target_at_world_pos(world_pos, selected_squadron_ids)
+
+
 func handle_right_click_order(
 	start_world: Vector2,
 	end_world: Vector2,
@@ -921,13 +1087,25 @@ func handle_right_click_order(
 	var target_facing: float = _resolve_order_facing(selected, start_world, end_world, queue_order)
 	if selected.size() == 1:
 		var sq: SquadronAnchor = selected[0]
+		_detach_squadron_from_groups(sq)
 		var dest: Vector2 = sq.clamp_point_outside_obstacles(start_world)
 		CommandBus.issue_move_order(sq.squadron_id, dest, target_facing, queue_order)
 	else:
-		var ids: Array[int] = []
-		for sq: SquadronAnchor in selected:
-			ids.append(sq.squadron_id)
-		CommandBus.issue_group_move_order(ids, start_world, target_facing, queue_order, false)
+		var unified_grp: GroupAnchor = get_active_unified_group_for_selection(selected)
+		if unified_grp != null:
+			# Exception 1: Bound Group with active (GROUP) unified formation moves cohesively.
+			var ids: Array[int] = []
+			for sq: SquadronAnchor in selected:
+				ids.append(sq.squadron_id)
+			CommandBus.issue_group_move_order(ids, start_world, target_facing, queue_order, false)
+		else:
+			# Default Independent Group Move: each Squadron moves at its own speed to its Port/Starboard destination.
+			var destinations: Dictionary = compute_multi_squadron_targets(start_world, target_facing, selected)
+			for sq: SquadronAnchor in selected:
+				if not queue_order:
+					_detach_squadron_from_groups(sq)
+				var dest: Vector2 = destinations[sq.squadron_id] as Vector2
+				CommandBus.issue_move_order(sq.squadron_id, dest, target_facing, queue_order)
 
 	queue_redraw()
 	return "move"
@@ -1117,13 +1295,14 @@ func apply_squadron_roster(
 	squadron_id: int,
 	destroyers: int,
 	cruisers: int,
-	battleships: int
+	battleships: int,
+	carriers: int = 0
 ) -> bool:
 	var sq: SquadronAnchor = get_squadron_by_id(squadron_id)
 	if sq == null:
 		return false
 
-	var roster: Array[ShipData] = _build_roster(destroyers, cruisers, battleships)
+	var roster: Array[ShipData] = _build_roster(destroyers, cruisers, battleships, carriers)
 	for grp: GroupAnchor in group_anchors:
 		if is_instance_valid(grp):
 			grp.detach_squadron(sq)
@@ -1154,6 +1333,7 @@ func set_global_underpass_scale(scale_val: float) -> void:
 	DESTROYER_DATA.underpass_scale = global_underpass_scale
 	CRUISER_DATA.underpass_scale = global_underpass_scale
 	BATTLESHIP_DATA.underpass_scale = global_underpass_scale
+	CARRIER_DATA.underpass_scale = global_underpass_scale
 	for sq: SquadronAnchor in squadrons:
 		if not is_instance_valid(sq):
 			continue
@@ -1182,6 +1362,35 @@ func compute_multi_squadron_targets(
 	return layout["world_targets"]
 
 
+func _on_group_unified_formation_ordered(
+	squadron_ids: Array[int],
+	formation: CommandBus.FormationType
+) -> void:
+	var members: Array[SquadronAnchor] = []
+	for sq_id: int in squadron_ids:
+		var sq: SquadronAnchor = get_squadron_by_id(sq_id)
+		if sq != null and not sq.is_command_locked():
+			members.append(sq)
+	if members.size() < 2:
+		return
+
+	var target_grp: GroupAnchor = null
+	for grp: GroupAnchor in group_anchors:
+		if is_instance_valid(grp) and grp.matches_members(members):
+			target_grp = grp
+			break
+	if target_grp == null:
+		for sq: SquadronAnchor in members:
+			_detach_squadron_from_groups(sq)
+		target_grp = GroupAnchor.new()
+		target_grp.name = "GroupAnchor_%d" % (group_anchors.size() + 1)
+		add_child(target_grp)
+		group_anchors.append(target_grp)
+
+	target_grp.start_unified_formation(members, formation)
+	queue_redraw()
+
+
 func _on_group_move_ordered(
 	squadron_ids: Array[int],
 	target_pos: Vector2,
@@ -1208,6 +1417,13 @@ func _on_group_move_ordered(
 				grp.enqueue_group_waypoint(target_pos, target_facing, multi_squadron_padding, preserve_layout)
 				queue_redraw()
 				return
+
+	# Reuse existing unified (GROUP) GroupAnchor directly so unified mega-formation persists across moves!
+	for grp: GroupAnchor in group_anchors:
+		if is_instance_valid(grp) and grp.is_unified_formation and grp.matches_members(members):
+			grp.start_group_move(members, target_pos, target_facing, multi_squadron_padding, preserve_layout)
+			queue_redraw()
+			return
 
 	for grp: GroupAnchor in group_anchors:
 		if is_instance_valid(grp):
@@ -1249,8 +1465,15 @@ func _keycode_to_slot_number(code: int) -> int:
 	return -1
 
 
-func _build_roster(destroyers: int, cruisers: int, battleships: int) -> Array[ShipData]:
+func _build_roster(
+	destroyers: int,
+	cruisers: int,
+	battleships: int,
+	carriers: int = 0
+) -> Array[ShipData]:
 	var roster: Array[ShipData] = []
+	for _cv: int in range(maxi(carriers, 0)):
+		roster.append(CARRIER_DATA)
 	for _b: int in range(maxi(battleships, 0)):
 		roster.append(BATTLESHIP_DATA)
 	for _c: int in range(maxi(cruisers, 0)):
@@ -1327,6 +1550,14 @@ func _commit_left_select(screen_pos: Vector2, shift_held: bool) -> void:
 	_box_current_world = get_global_mouse_position()
 
 	if _box_start_screen.distance_to(screen_pos) < 8.0:
+		var hit_wing: StrikeWingUnit = pick_air_wing_at_world_pos(_box_current_world)
+		if hit_wing != null:
+			select_squadron_by_click(hit_wing.owner_squadron_id, false)
+			if tactical_hud != null:
+				tactical_hud.open_air_wing_panel()
+				tactical_hud.click_wing_card(hit_wing.get_instance_id(), shift_held)
+			queue_redraw()
+			return
 		var hit_id: int = pick_squadron_at_world_pos(_box_current_world)
 		select_squadron_by_click(hit_id, shift_held)
 	else:
@@ -1334,6 +1565,22 @@ func _commit_left_select(screen_pos: Vector2, shift_held: bool) -> void:
 		select_squadrons_in_world_rect(world_rect, shift_held)
 
 	queue_redraw()
+
+
+func pick_air_wing_at_world_pos(world_pos: Vector2) -> StrikeWingUnit:
+	var best_wing: StrikeWingUnit = null
+	var best_dist: float = 28.0
+	for sq: SquadronAnchor in squadrons:
+		if not is_instance_valid(sq):
+			continue
+		for w: StrikeWingUnit in sq.get_air_wings():
+			if not w.visible:
+				continue
+			var d: float = w.global_position.distance_to(world_pos)
+			if d <= best_dist:
+				best_dist = d
+				best_wing = w
+	return best_wing
 
 
 func _begin_order_drag() -> void:
@@ -1595,18 +1842,29 @@ func _draw_group_waypoint_chain(grp: GroupAnchor, col: Color, font: Font) -> voi
 
 func _draw_formation_drag_preview() -> void:
 	var delta_world: Vector2 = _formation_drag_current_world - _formation_drag_origin_world
+	var angle_delta: float = _formation_drag_angle_delta
 	var cyan_solid: Color = Color(0.15, 0.96, 0.85, 0.92)
 	var ghost_fill: Color = Color(0.10, 0.92, 0.82, 0.18)
 	var ghost_line: Color = Color(0.15, 0.96, 0.88, 0.68)
 	var fs_fill: Color = Color(1.0, 0.80, 0.14, 0.24)
 	var fs_line: Color = Color(1.0, 0.86, 0.22, 0.92)
 
+	var centroid: Vector2 = Vector2.ZERO
+	var valid_n: int = 0
+	for sq: SquadronAnchor in _formation_drag_squadrons:
+		if is_instance_valid(sq) and _formation_drag_start_positions.has(sq.squadron_id):
+			centroid += _formation_drag_start_positions[sq.squadron_id] as Vector2
+			valid_n += 1
+	if valid_n > 0:
+		centroid /= float(valid_n)
+
 	for sq: SquadronAnchor in _formation_drag_squadrons:
 		if not is_instance_valid(sq) or not _formation_drag_start_positions.has(sq.squadron_id):
 			continue
 		var start_p: Vector2 = _formation_drag_start_positions[sq.squadron_id] as Vector2
-		var start_f: float = float(_formation_drag_start_facings[sq.squadron_id])
-		var dest_world: Vector2 = sq.clamp_point_outside_obstacles(start_p + delta_world)
+		var rel: Vector2 = (start_p - centroid).rotated(angle_delta)
+		var start_f: float = wrapf(float(_formation_drag_start_facings[sq.squadron_id]) + angle_delta, -PI, PI)
+		var dest_world: Vector2 = sq.clamp_point_outside_obstacles(centroid + rel + delta_world)
 		var start_local: Vector2 = to_local(start_p)
 		var dest_local: Vector2 = to_local(dest_world)
 		_draw_dashed_segment(start_local, dest_local, cyan_solid, 1.8, 10.0, 6.0)

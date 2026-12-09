@@ -20,6 +20,10 @@ var _start_local_offsets: Array[Vector2] = []
 var _target_local_offsets: Array[Vector2] = []
 var _offset_blend: float = 1.0
 
+var is_unified_formation: bool = false
+var unified_formation_type: CommandBus.FormationType = CommandBus.FormationType.LINE
+var _unified_ship_offsets: Dictionary = {} # int ship_instance_id -> Vector2 local offset relative to GroupAnchor
+
 var _is_moving: bool = false
 var _is_wheeling_in_place: bool = false
 var _order_target_pos: Vector2 = Vector2.ZERO
@@ -39,7 +43,14 @@ var _path_distance: float = 0.0
 
 
 func is_active() -> bool:
-	return not member_squadrons.is_empty() and (_is_moving or _is_wheeling_in_place or not _waypoint_queue.is_empty())
+	return not member_squadrons.is_empty() and (is_unified_formation or _is_moving or _is_wheeling_in_place or not _waypoint_queue.is_empty())
+
+
+func is_group_waiting_for_stragglers() -> bool:
+	for sq: SquadronAnchor in member_squadrons:
+		if is_instance_valid(sq) and sq.wait_for_stragglers:
+			return true
+	return false
 
 
 func get_queued_waypoints() -> Array[Dictionary]:
@@ -78,13 +89,19 @@ func detach_squadron(sq: SquadronAnchor) -> void:
 	var idx: int = member_squadrons.find(sq)
 	if idx == -1:
 		return
+	sq.set_unified_group_slots_active(false)
 	sq.set_group_controlled(false)
 	member_squadrons.remove_at(idx)
 	if idx < _start_local_offsets.size():
 		_start_local_offsets.remove_at(idx)
 	if idx < _target_local_offsets.size():
 		_target_local_offsets.remove_at(idx)
-	if member_squadrons.is_empty():
+	if is_unified_formation:
+		if member_squadrons.size() < 2:
+			clear_group()
+		else:
+			_rebuild_unified_formation_slots()
+	elif member_squadrons.is_empty():
 		_is_moving = false
 		_is_wheeling_in_place = false
 
@@ -92,16 +109,312 @@ func detach_squadron(sq: SquadronAnchor) -> void:
 func clear_group() -> void:
 	for sq: SquadronAnchor in member_squadrons:
 		if is_instance_valid(sq):
+			sq.set_unified_group_slots_active(false)
 			sq.set_group_controlled(false)
 	member_squadrons.clear()
 	_start_local_offsets.clear()
 	_target_local_offsets.clear()
+	is_unified_formation = false
+	_unified_ship_offsets.clear()
 	_is_moving = false
 	_is_wheeling_in_place = false
 	_group_speed = 0.0
 	_group_lock_target = null
 	_active_preserve_layout = false
 	_waypoint_queue.clear()
+
+
+## Pools ALL alive Ships across bound member Squadrons into ONE seamless unified mega-formation
+## (Line (GROUP), Column (GROUP), Wedge (GROUP), or Dispersed (GROUP)).
+func start_unified_formation(
+	squadrons_list: Array[SquadronAnchor],
+	formation: CommandBus.FormationType
+) -> void:
+	if squadrons_list.size() < 2:
+		return
+
+	var preserve_members: bool = matches_members(squadrons_list) and is_unified_formation
+	if not preserve_members:
+		clear_group()
+		for sq: SquadronAnchor in squadrons_list:
+			if is_instance_valid(sq):
+				member_squadrons.append(sq)
+
+		var centroid: Vector2 = Vector2.ZERO
+		var heading_sum: Vector2 = Vector2.ZERO
+		for sq: SquadronAnchor in member_squadrons:
+			centroid += sq.global_position
+			heading_sum += Vector2.RIGHT.rotated(sq.rotation)
+		centroid /= float(member_squadrons.size())
+		var avg_facing: float = (
+			heading_sum.angle()
+			if heading_sum.length_squared() > 0.01
+			else member_squadrons[0].rotation
+		)
+		global_position = centroid
+		rotation = wrapf(avg_facing, -PI, PI)
+		_order_target_pos = global_position
+		_order_target_facing = rotation
+		_start_local_offsets.clear()
+		_target_local_offsets.clear()
+		for sq: SquadronAnchor in member_squadrons:
+			var loc: Vector2 = (sq.global_position - global_position).rotated(-rotation)
+			_start_local_offsets.append(loc)
+			_target_local_offsets.append(loc)
+		_offset_blend = 1.0
+
+	is_unified_formation = true
+	unified_formation_type = formation
+	for sq: SquadronAnchor in member_squadrons:
+		sq.set_group_controlled(true)
+		sq.set_unified_group_slots_active(true)
+		sq.current_formation = formation
+		sq.state_changed.emit(sq.squadron_id)
+
+	_rebuild_unified_formation_slots()
+	_drive_unified_members(Vector2.ZERO, 0.0)
+
+
+func _rebuild_unified_formation_slots() -> void:
+	_unified_ship_offsets.clear()
+	if member_squadrons.is_empty():
+		return
+
+	var pooled_ships: Array[ShipUnit] = []
+	var max_avoid: float = 54.0
+	var max_hull: float = 20.0
+	for sq: SquadronAnchor in member_squadrons:
+		if not is_instance_valid(sq):
+			continue
+		for ship: ShipUnit in sq.ships:
+			if is_instance_valid(ship):
+				pooled_ships.append(ship)
+				if ship.ship_data != null:
+					max_avoid = maxf(max_avoid, ship.ship_data.avoidance_radius)
+					max_hull = maxf(max_hull, ship.ship_data.hull_radius)
+
+	if pooled_ships.is_empty():
+		return
+
+	var ref_sq: SquadronAnchor = member_squadrons[0]
+	var total_n: int = pooled_ships.size()
+	var unified_ranks: int = clampi(ref_sq.rank_count, 1, total_n)
+	if total_n > 12 and unified_ranks == 1 and unified_formation_type != CommandBus.FormationType.DISPERSED:
+		unified_ranks = 2
+
+	# Compute one unified formation geometry scaled to the largest ship across the entire Group.
+	var base_close: float = maxf(max_avoid * 1.15, max_hull * 2.6 + 18.0)
+	var mult: float = ref_sq.get_interval_multiplier(ref_sq.current_interval)
+	var spacing: float = maxf(base_close * mult, ref_sq.get_interval_spacing(ref_sq.current_interval))
+	var offsets: Array[Vector2] = _compute_unified_offsets(total_n, unified_formation_type, unified_ranks, spacing, max_avoid)
+
+	# Assign each pooled ship cleanly to its nearest available slot (minimizing crossing paths).
+	var used_slots: Array[bool] = []
+	used_slots.resize(offsets.size())
+	used_slots.fill(false)
+
+	var assigned_slot: Array[int] = []
+	assigned_slot.resize(total_n)
+	assigned_slot.fill(0)
+
+	# Greedy nearest assignment in local Group frame.
+	for i: int in range(total_n):
+		var ship_local: Vector2 = (pooled_ships[i].global_position - global_position).rotated(-rotation)
+		var best_j: int = -1
+		var best_d2: float = INF
+		for j: int in range(offsets.size()):
+			if used_slots[j]:
+				continue
+			var d2: float = ship_local.distance_squared_to(offsets[j])
+			if d2 < best_d2:
+				best_d2 = d2
+				best_j = j
+		if best_j == -1:
+			best_j = mini(i, offsets.size() - 1)
+		used_slots[best_j] = true
+		assigned_slot[i] = best_j
+
+	# 2-opt swap refinement to guarantee zero crossing paths across the mega-formation.
+	var local_positions: Array[Vector2] = []
+	for ship: ShipUnit in pooled_ships:
+		local_positions.append((ship.global_position - global_position).rotated(-rotation))
+	for _pass: int in range(4):
+		var improved: bool = false
+		for i: int in range(total_n):
+			for j: int in range(i + 1, total_n):
+				var si: int = assigned_slot[i]
+				var sj: int = assigned_slot[j]
+				var cur_cost: float = local_positions[i].distance_squared_to(offsets[si]) + local_positions[j].distance_squared_to(offsets[sj])
+				var swap_cost: float = local_positions[i].distance_squared_to(offsets[sj]) + local_positions[j].distance_squared_to(offsets[si])
+				if swap_cost + 1.0 < cur_cost:
+					assigned_slot[i] = sj
+					assigned_slot[j] = si
+					improved = true
+		if not improved:
+			break
+
+	for i: int in range(total_n):
+		_unified_ship_offsets[pooled_ships[i].get_instance_id()] = offsets[assigned_slot[i]]
+
+
+static func _compute_unified_offsets(
+	count: int,
+	formation: CommandBus.FormationType,
+	ranks: int,
+	spacing: float,
+	max_avoid: float
+) -> Array[Vector2]:
+	var offsets: Array[Vector2] = []
+	if count <= 0:
+		return offsets
+	var safe_ranks: int = clampi(ranks, 1, count)
+
+	match formation:
+		CommandBus.FormationType.LINE:
+			var base_per_rank: int = floori(float(count) / float(safe_ranks))
+			var rem: int = count % safe_ranks
+			var center_r: float = float(safe_ranks - 1) * 0.5
+			for r: int in range(safe_ranks):
+				var cols: int = base_per_rank + (1 if r < rem else 0)
+				var x_pos: float = (center_r - float(r)) * spacing
+				var center_c: float = float(cols - 1) * 0.5
+				for c: int in range(cols):
+					offsets.append(Vector2(x_pos, (float(c) - center_c) * spacing))
+
+		CommandBus.FormationType.COLUMN:
+			var base_per_col: int = floori(float(count) / float(safe_ranks))
+			var rem: int = count % safe_ranks
+			var center_c: float = float(safe_ranks - 1) * 0.5
+			for col: int in range(safe_ranks):
+				var rows: int = base_per_col + (1 if col < rem else 0)
+				var y_pos: float = (float(col) - center_c) * spacing
+				var center_r: float = float(rows - 1) * 0.5
+				for r: int in range(rows):
+					offsets.append(Vector2((center_r - float(r)) * spacing, y_pos))
+
+		CommandBus.FormationType.WEDGE:
+			var raw: Array[Vector2] = []
+			var base_per_layer: int = floori(float(count) / float(safe_ranks))
+			var rem: int = count % safe_ranks
+			var wing_x: float = spacing * 0.75
+			var wing_y: float = spacing * 0.85
+			var layer_x: float = spacing * 1.25
+			var sum_x: float = 0.0
+			for layer: int in range(safe_ranks):
+				var layer_ships: int = base_per_layer + (1 if layer < rem else 0)
+				var front_x: float = -float(layer) * layer_x
+				if layer_ships % 2 == 1:
+					raw.append(Vector2(front_x, 0.0))
+					sum_x += front_x
+					var pairs: int = floori(float(layer_ships - 1) * 0.5)
+					for k: int in range(1, pairs + 1):
+						var px: float = front_x - float(k) * wing_x
+						var py: float = float(k) * wing_y
+						raw.append(Vector2(px, py))
+						raw.append(Vector2(px, -py))
+						sum_x += px * 2.0
+				else:
+					var pairs: int = floori(float(layer_ships) * 0.5)
+					for k: int in range(pairs):
+						var sf: float = float(k) + 0.5
+						var px: float = front_x - sf * wing_x
+						var py: float = sf * wing_y
+						raw.append(Vector2(px, py))
+						raw.append(Vector2(px, -py))
+						sum_x += px * 2.0
+			var mean_x: float = sum_x / float(count)
+			for v: Vector2 in raw:
+				offsets.append(Vector2(v.x - mean_x, v.y))
+
+		CommandBus.FormationType.DISPERSED:
+			var min_sep: float = maxf(max_avoid * 1.38, spacing * 0.95)
+			var golden: float = 2.39996323
+			for i: int in range(count):
+				if i == 0:
+					offsets.append(Vector2.ZERO)
+				else:
+					var r: float = min_sep * 0.72 * sqrt(float(i))
+					var theta: float = float(i) * golden
+					offsets.append(Vector2(cos(theta), sin(theta)) * r)
+			for _it: int in range(20):
+				for i: int in range(count):
+					for j: int in range(i + 1, count):
+						var diff: Vector2 = offsets[j] - offsets[i]
+						var d: float = diff.length()
+						if d < min_sep:
+							var dir: Vector2 = diff / d if d > 0.001 else Vector2.RIGHT.rotated(float(i + j))
+							var push: float = (min_sep - d) * 0.52
+							offsets[i] -= dir * push
+							offsets[j] += dir * push
+	return offsets
+
+
+func get_unified_preview_ghosts(dest_pos: Vector2, dest_facing: float) -> Array[Dictionary]:
+	var ghosts: Array[Dictionary] = []
+	for sq: SquadronAnchor in member_squadrons:
+		if not is_instance_valid(sq):
+			continue
+		for ship: ShipUnit in sq.ships:
+			if not is_instance_valid(ship):
+				continue
+			var sid: int = ship.get_instance_id()
+			if not _unified_ship_offsets.has(sid):
+				continue
+			var loc: Vector2 = _unified_ship_offsets[sid] as Vector2
+			var v_scale: float = ship.ship_data.visual_scale if ship.ship_data != null else 1.0
+			ghosts.append({
+				"pos": dest_pos + loc.rotated(dest_facing),
+				"facing": dest_facing,
+				"scale": v_scale,
+				"is_flagship": ship.is_flagship,
+			})
+	return ghosts
+
+
+func nudge_unified_group(world_delta: Vector2) -> void:
+	if not is_unified_formation:
+		return
+	global_position += world_delta
+	_order_target_pos = global_position
+	_is_moving = false
+	_is_wheeling_in_place = false
+	_drive_unified_members(Vector2.ZERO, 0.0)
+
+
+func rotate_unified_group(angle_delta_rad: float) -> void:
+	if not is_unified_formation:
+		return
+	rotation = wrapf(rotation + angle_delta_rad, -PI, PI)
+	_order_target_facing = rotation
+	_is_moving = false
+	_is_wheeling_in_place = false
+	_drive_unified_members(Vector2.ZERO, 0.0)
+
+
+func _drive_unified_members(lin_vel: Vector2, omega: float) -> void:
+	var moving_flag: bool = _is_moving or _is_wheeling_in_place
+	var ship_slots: Dictionary = {}
+	for sq: SquadronAnchor in member_squadrons:
+		if not is_instance_valid(sq):
+			continue
+		for ship: ShipUnit in sq.ships:
+			if not is_instance_valid(ship):
+				continue
+			var sid: int = ship.get_instance_id()
+			if not _unified_ship_offsets.has(sid):
+				continue
+			var loc: Vector2 = _unified_ship_offsets[sid] as Vector2
+			var world_off: Vector2 = loc.rotated(rotation)
+			var w_pos: Vector2 = global_position + world_off
+			var tang_vel: Vector2 = Vector2(-world_off.y, world_off.x) * omega
+			ship_slots[sid] = {
+				"pos": w_pos,
+				"vel": lin_vel + tang_vel,
+			}
+
+	for sq: SquadronAnchor in member_squadrons:
+		if is_instance_valid(sq):
+			sq.drive_unified_group_ships(ship_slots, rotation, lin_vel, moving_flag)
 
 
 ## Computes strict Port/Starboard lateral Group layout (Option A):
@@ -179,9 +492,16 @@ func start_group_move(
 	padding: float,
 	preserve_layout: bool = false
 ) -> void:
+	var keep_unified: bool = is_unified_formation and matches_members(squadrons_list)
+	var saved_unified_type: CommandBus.FormationType = unified_formation_type
+	var saved_unified_offsets: Dictionary = _unified_ship_offsets.duplicate()
 	clear_group()
 	if squadrons_list.is_empty():
 		return
+	if keep_unified:
+		is_unified_formation = true
+		unified_formation_type = saved_unified_type
+		_unified_ship_offsets = saved_unified_offsets
 
 	var clean_facing: float = wrapf(target_facing, -PI, PI)
 	_group_padding = padding
@@ -259,6 +579,7 @@ func start_group_move(
 
 	for sq: SquadronAnchor in member_squadrons:
 		sq.set_group_controlled(true)
+		sq.set_unified_group_slots_active(is_unified_formation)
 		sq.prepare_for_group_move()
 
 	var dist: float = centroid.distance_to(target_pos)
@@ -417,6 +738,8 @@ func _step_group_physics(delta: float) -> void:
 
 	if not _is_moving and not _is_wheeling_in_place:
 		if not _pop_next_group_waypoint():
+			if is_unified_formation:
+				_drive_unified_members(Vector2.ZERO, 0.0)
 			return
 
 	# Sync live target lock changes if player locks/retargets during Group transit.
@@ -438,9 +761,12 @@ func _step_group_physics(delta: float) -> void:
 	var safe_delta: float = maxf(delta, 0.0001)
 	var lin_vel: Vector2 = (global_position - prev_pos) / safe_delta
 	var omega: float = angle_difference(prev_rot, rotation) / safe_delta
-	_drive_members(lin_vel, omega)
+	if is_unified_formation:
+		_drive_unified_members(lin_vel, omega)
+	else:
+		_drive_members(lin_vel, omega)
 
-	if not _is_moving and not _is_wheeling_in_place and _waypoint_queue.is_empty():
+	if not is_unified_formation and not _is_moving and not _is_wheeling_in_place and _waypoint_queue.is_empty():
 		for sq: SquadronAnchor in member_squadrons:
 			sq.set_group_controlled(false)
 		member_squadrons.clear()
@@ -456,14 +782,18 @@ func _step_group_bezier(delta: float) -> void:
 	var group_turn_rad: float = INF
 	var group_r_max: float = 1.0
 
+	var group_wait_enabled: bool = is_group_waiting_for_stragglers()
 	for i: int in range(member_squadrons.size()):
 		var sq: SquadronAnchor = member_squadrons[i]
 		group_cruise_ceiling = minf(group_cruise_ceiling, sq.get_squadron_cruise_speed_ceiling())
 		group_min_floor = minf(group_min_floor, sq.get_min_fleet_speed())
-		group_regulated_speed = minf(group_regulated_speed, sq.get_straggler_regulated_speed())
+		if group_wait_enabled and sq.wait_for_stragglers:
+			group_regulated_speed = minf(group_regulated_speed, sq.get_straggler_regulated_speed())
 		group_accel = minf(group_accel, sq._get_min_ship_acceleration() * 0.85)
 		group_turn_rad = minf(group_turn_rad, sq._get_min_ship_turn_rate_rad() * 0.85)
 		group_r_max = maxf(group_r_max, _target_local_offsets[i].length() + sq.get_formation_width() * 0.5)
+	if not group_wait_enabled:
+		group_regulated_speed = group_cruise_ceiling
 
 	# Respect Lock-Facing Reverse speed cap when moving astern of locked heading.
 	if _is_reversing_locked:

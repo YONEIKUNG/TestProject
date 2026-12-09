@@ -21,6 +21,10 @@ func _ready() -> void:
 	zoom = Vector2(_target_zoom, _target_zoom)
 
 
+func focus_world_position(world_pos: Vector2) -> void:
+	_target_position = world_pos
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("zoom_in"):
 		_target_zoom = clampf(_target_zoom * zoom_factor, min_zoom, max_zoom)

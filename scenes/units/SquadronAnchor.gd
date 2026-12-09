@@ -12,6 +12,9 @@ extends Node2D
 signal roster_changed(squadron_id: int)
 signal flagship_changed(squadron_id: int, new_flagship: ShipUnit)
 signal state_changed(squadron_id: int)
+signal wings_changed(squadron_id: int)
+
+const STRIKE_WING_SCENE: PackedScene = preload("res://scenes/units/StrikeWingUnit.tscn")
 
 @export var squadron_id: int = 1
 @export var squadron_name: String = "SQ-1"
@@ -29,6 +32,11 @@ signal state_changed(squadron_id: int)
 @export var allow_pass_through: bool = false
 @export var allow_same_class_underpass: bool = true
 @export var show_slot_markers: bool = true
+
+@export_group("Co-op Instance Hooks")
+@export var battle_id: int = 0
+@export var owner_peer_id: int = 1
+@export var controller_peer_id: int = 1
 
 @export_group("Flagship & Straggler")
 @export var designated_flagship_index: int = -1
@@ -57,6 +65,7 @@ var formation_spacing: float:
 		slot_spacing = value
 
 var ships: Array[ShipUnit] = []
+var air_wings: Array[StrikeWingUnit] = []
 var flagship: ShipUnit = null
 var target_facing: float = 0.0
 var is_selected: bool = false
@@ -93,6 +102,7 @@ var _ship_slot_indices: Array[int] = []
 var _is_moving: bool = false
 var _is_wheeling_in_place: bool = false
 var _controlled_by_group: bool = false
+var _unified_group_slots_active: bool = false
 var _group_active_moving: bool = false
 var _order_target_pos: Vector2 = Vector2.ZERO
 var _order_target_facing: float = 0.0
@@ -154,6 +164,7 @@ func _ready() -> void:
 	_rebuild_formation_geometry()
 	_assign_slots_by_composition(false)
 	_broadcast_slots(Vector2.ZERO, 0.0, true)
+	_rebuild_carrier_wings()
 
 
 func _exit_tree() -> void:
@@ -232,6 +243,8 @@ func _step_squadron_physics(delta: float) -> void:
 	var prev_pos: Vector2 = global_position
 	var prev_rot: float = rotation
 
+	if _controlled_by_group and _unified_group_slots_active:
+		return
 	if _is_moving:
 		_step_bezier_path(delta)
 	elif _is_wheeling_in_place:
@@ -373,6 +386,9 @@ func set_selected(selected: bool) -> void:
 func set_tactical_overlay_visible(visible_flag: bool) -> void:
 	if show_tactical_overlay_visuals != visible_flag:
 		show_tactical_overlay_visuals = visible_flag
+		for wing: StrikeWingUnit in air_wings:
+			if is_instance_valid(wing):
+				wing.set_tactical_overlay_visible(visible_flag)
 		queue_redraw()
 
 
@@ -386,8 +402,50 @@ func set_group_controlled(active: bool) -> void:
 		_is_moving = false
 		_is_wheeling_in_place = false
 	else:
+		_unified_group_slots_active = false
 		_group_active_moving = false
 		_anchor_speed = 0.0
+
+
+func set_unified_group_slots_active(active: bool) -> void:
+	_unified_group_slots_active = active
+
+
+func is_unified_group_slots_active() -> bool:
+	return _unified_group_slots_active
+
+
+func drive_unified_group_ships(
+	ship_slots: Dictionary,
+	group_rot: float,
+	group_lin_vel: Vector2,
+	group_moving: bool
+) -> void:
+	rotation = wrapf(group_rot, -PI, PI)
+	target_facing = rotation
+	_order_target_facing = rotation
+	_group_active_moving = group_moving
+	_anchor_speed = group_lin_vel.length()
+	_last_anchor_velocity = group_lin_vel
+
+	var avg_pos: Vector2 = Vector2.ZERO
+	var valid_count: int = 0
+
+	for ship: ShipUnit in ships:
+		if not is_instance_valid(ship):
+			continue
+		var sid: int = ship.get_instance_id()
+		if not ship_slots.has(sid):
+			continue
+		var info: Dictionary = ship_slots[sid] as Dictionary
+		var w_pos: Vector2 = info["pos"] as Vector2
+		var w_vel: Vector2 = info["vel"] as Vector2
+		avg_pos += w_pos
+		valid_count += 1
+		ship.set_target_slot(w_pos, rotation, w_vel)
+	if valid_count > 0:
+		global_position = avg_pos / float(valid_count)
+		_order_target_pos = global_position
 
 
 func drive_from_group_anchor(
@@ -598,6 +656,8 @@ func get_class_counts() -> Vector3i:
 	for ship: ShipUnit in ships:
 		if not is_instance_valid(ship) or ship.ship_data == null:
 			continue
+		if ship.ship_data.is_carrier:
+			continue
 		match ship.ship_data.ship_size_tier:
 			1:
 				destroyers += 1
@@ -608,6 +668,28 @@ func get_class_counts() -> Vector3i:
 			_:
 				destroyers += 1
 	return Vector3i(destroyers, cruisers, battleships)
+
+
+func get_carrier_count() -> int:
+	var count: int = 0
+	for ship: ShipUnit in ships:
+		if is_instance_valid(ship) and ship.ship_data != null and ship.ship_data.is_carrier:
+			count += 1
+	return count
+
+
+func has_carriers() -> bool:
+	return get_carrier_count() > 0 or not get_air_wings().is_empty()
+
+
+func get_air_wings() -> Array[StrikeWingUnit]:
+	var valid: Array[StrikeWingUnit] = []
+	for wing: StrikeWingUnit in air_wings:
+		if is_instance_valid(wing) and not wing.is_queued_for_deletion():
+			valid.append(wing)
+	if valid.size() != air_wings.size():
+		air_wings = valid
+	return valid
 
 
 func get_doctrine_summary() -> String:
@@ -622,6 +704,7 @@ func respawn_with_roster(new_roster: Array[ShipData]) -> void:
 		return
 
 	_is_tearing_down = true
+	_clear_air_wings()
 	for ship: ShipUnit in ships:
 		if is_instance_valid(ship):
 			ship.queue_free()
@@ -653,6 +736,7 @@ func respawn_with_roster(new_roster: Array[ShipData]) -> void:
 	_rebuild_formation_geometry()
 	_assign_slots_by_composition(false)
 	_broadcast_slots(Vector2.ZERO, 0.0, true)
+	_rebuild_carrier_wings()
 
 	roster_changed.emit(squadron_id)
 	state_changed.emit(squadron_id)
@@ -1038,6 +1122,9 @@ func _on_ship_exiting(removed_ship: ShipUnit) -> void:
 	ships.remove_at(idx)
 	for i: int in range(ships.size()):
 		ships[i].ship_index = i
+
+	if removed_ship.ship_data != null and removed_ship.ship_data.is_carrier:
+		_handle_carrier_ship_removed(removed_ship)
 
 	var was_flagship: bool = (removed_ship == flagship)
 	if was_flagship:
@@ -2365,6 +2452,8 @@ func _broadcast_slots(
 	anchor_omega: float,
 	snap_immediately: bool
 ) -> void:
+	if _unified_group_slots_active and not snap_immediately:
+		return
 	var count: int = ships.size()
 	for i: int in range(count):
 		var ship: ShipUnit = ships[i]
@@ -2487,3 +2576,97 @@ func _get_ship_class_name(ship: ShipUnit) -> String:
 	if is_instance_valid(ship) and ship.ship_data != null:
 		return ship.ship_data.ship_class_name
 	return "Unknown"
+
+
+func _clear_air_wings() -> void:
+	for wing: StrikeWingUnit in air_wings:
+		if is_instance_valid(wing):
+			if wing.wing_state_changed.is_connected(_on_wing_state_changed):
+				wing.wing_state_changed.disconnect(_on_wing_state_changed)
+			if wing.get_parent() == self:
+				remove_child(wing)
+			wing.queue_free()
+	air_wings.clear()
+
+
+func _rebuild_carrier_wings() -> void:
+	_clear_air_wings()
+	var ftr_idx: int = 0
+	var bmb_idx: int = 0
+	var seed_idx: int = 0
+
+	for ship: ShipUnit in ships:
+		if not is_instance_valid(ship) or ship.ship_data == null or not ship.ship_data.is_carrier:
+			continue
+		var sd: ShipData = ship.ship_data
+		for _f: int in range(maxi(sd.fighter_wing_capacity, 0)):
+			ftr_idx += 1
+			seed_idx += 1
+			var wing: StrikeWingUnit = STRIKE_WING_SCENE.instantiate() as StrikeWingUnit
+			if wing == null:
+				continue
+			wing.name = "Wing_%d_FTR_%d" % [squadron_id, ftr_idx]
+			add_child(wing)
+			wing.configure(
+				"%s FTR-%d" % [squadron_name, ftr_idx],
+				StrikeWingUnit.WingType.FIGHTER,
+				sd.craft_per_wing,
+				squadron_id,
+				ship,
+				seed_idx
+			)
+			wing.set_tactical_overlay_visible(show_tactical_overlay_visuals)
+			wing.wing_state_changed.connect(_on_wing_state_changed)
+			air_wings.append(wing)
+
+		for _b: int in range(maxi(sd.bomber_wing_capacity, 0)):
+			bmb_idx += 1
+			seed_idx += 1
+			var wing: StrikeWingUnit = STRIKE_WING_SCENE.instantiate() as StrikeWingUnit
+			if wing == null:
+				continue
+			wing.name = "Wing_%d_BMB_%d" % [squadron_id, bmb_idx]
+			add_child(wing)
+			wing.configure(
+				"%s BMB-%d" % [squadron_name, bmb_idx],
+				StrikeWingUnit.WingType.BOMBER,
+				sd.craft_per_wing,
+				squadron_id,
+				ship,
+				seed_idx
+			)
+			wing.set_tactical_overlay_visible(show_tactical_overlay_visuals)
+			wing.wing_state_changed.connect(_on_wing_state_changed)
+			air_wings.append(wing)
+
+	wings_changed.emit(squadron_id)
+
+
+func _handle_carrier_ship_removed(removed_carrier: ShipUnit) -> void:
+	var fallback_carrier: ShipUnit = null
+	for ship: ShipUnit in ships:
+		if is_instance_valid(ship) and ship != removed_carrier and ship.ship_data != null and ship.ship_data.is_carrier:
+			fallback_carrier = ship
+			break
+
+	for i: int in range(air_wings.size() - 1, -1, -1):
+		var wing: StrikeWingUnit = air_wings[i]
+		if not is_instance_valid(wing):
+			air_wings.remove_at(i)
+			continue
+		if wing.parent_carrier == removed_carrier:
+			if fallback_carrier != null:
+				wing.reassign_parent_carrier(fallback_carrier)
+			elif wing.current_order == StrikeWingUnit.WingOrder.DOCKED:
+				if wing.wing_state_changed.is_connected(_on_wing_state_changed):
+					wing.wing_state_changed.disconnect(_on_wing_state_changed)
+				air_wings.remove_at(i)
+				wing.queue_free()
+			else:
+				wing.reassign_parent_carrier(null)
+
+	wings_changed.emit(squadron_id)
+
+
+func _on_wing_state_changed(_wing: StrikeWingUnit) -> void:
+	wings_changed.emit(squadron_id)

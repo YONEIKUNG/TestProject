@@ -13,9 +13,17 @@ static var DEFAULT_SHIP_PATHS: Array[String] = [
 	"res://data/destroyer.tres",
 	"res://data/cruiser.tres",
 	"res://data/battleship.tres",
+	"res://data/carrier.tres",
+]
+
+static var DEFAULT_OBSTACLE_PATHS: Array[String] = [
+	"res://data/obstacle_square.tres",
+	"res://data/obstacle_triangle.tres",
+	"res://data/obstacle_circle.tres",
 ]
 
 const CUSTOM_SHIPS_DIR: String = "res://data/custom_ships"
+const CUSTOM_OBSTACLES_DIR: String = "res://data/custom_obstacles"
 const DATA_ROOT_DIR: String = "res://data"
 
 
@@ -58,6 +66,20 @@ static func get_all_ship_datas() -> Array[ShipData]:
 	for custom_ship: ShipData in get_custom_ship_datas():
 		all_ships.append(custom_ship)
 	return all_ships
+
+
+static func get_all_obstacle_datas() -> Array[ObstacleData]:
+	var result: Array[ObstacleData] = []
+	var seen: Dictionary = {}
+	for def_path: String in DEFAULT_OBSTACLE_PATHS:
+		seen[def_path] = true
+		if ResourceLoader.exists(def_path):
+			var res: Resource = ResourceLoader.load(def_path, "", ResourceLoader.CACHE_MODE_REUSE)
+			if res is ObstacleData:
+				result.append(res as ObstacleData)
+	_scan_dir_for_obstacles(CUSTOM_OBSTACLES_DIR, seen, result, true)
+	_scan_dir_for_obstacles(DATA_ROOT_DIR, seen, result, false)
+	return result
 
 
 static func get_ship_display_label(ship_data: ShipData) -> String:
@@ -152,5 +174,36 @@ static func _scan_dir_for_ships(
 				var loaded: Resource = ResourceLoader.load(full_path, "", ResourceLoader.CACHE_MODE_REPLACE)
 				if loaded is ShipData:
 					out_ships.append(loaded as ShipData)
+		entry = dir.get_next()
+	dir.list_dir_end()
+
+
+static func _scan_dir_for_obstacles(
+	dir_path: String,
+	seen_paths: Dictionary,
+	out_obs: Array[ObstacleData],
+	recursive: bool
+) -> void:
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return
+
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while not entry.is_empty():
+		if entry == "." or entry == ".." or entry.begins_with("."):
+			entry = dir.get_next()
+			continue
+
+		var full_path: String = dir_path.path_join(entry)
+		if dir.current_is_dir():
+			if recursive:
+				_scan_dir_for_obstacles(full_path, seen_paths, out_obs, true)
+		elif entry.ends_with(".tres"):
+			if not seen_paths.has(full_path):
+				seen_paths[full_path] = true
+				var loaded: Resource = ResourceLoader.load(full_path, "", ResourceLoader.CACHE_MODE_REPLACE)
+				if loaded is ObstacleData:
+					out_obs.append(loaded as ObstacleData)
 		entry = dir.get_next()
 	dir.list_dir_end()

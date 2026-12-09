@@ -212,11 +212,12 @@ static func build_default_categories() -> Array[DesignerCategorySpec]:
 	ships_spec.display_name = "Ships"
 	ships_spec.is_implemented = true
 	ships_spec.planned_milestone = "Active"
-	ships_spec.description = "Built-in Default Ships (Destroyer, Cruiser, Battleship) & Custom ShipData (.tres) profiles."
+	ships_spec.description = "Built-in Default Ships (Destroyer, Cruiser, Battleship, Carrier) & Custom ShipData (.tres) profiles."
 	ships_spec.default_paths = [
 		"res://data/destroyer.tres",
 		"res://data/cruiser.tres",
 		"res://data/battleship.tres",
+		"res://data/carrier.tres",
 	]
 	ships_spec.custom_dir = "res://data/custom_ships"
 	ships_spec.file_prefix = "custom_ship"
@@ -368,6 +369,29 @@ static func _create_canonical_default_ship(res_path: String) -> ShipData:
 			sd.evasion_max_charges = 1
 			sd.visual_scale = 1.9
 			sd.hull_color = Color(0.46, 0.58, 0.74, 1.0)
+		"res://data/carrier.tres":
+			sd.ship_class_name = "Carrier"
+			sd.ship_size_tier = 4
+			sd.is_combat_ship = false
+			sd.max_speed = 72.0
+			sd.acceleration = 26.0
+			sd.turn_rate_deg = 18.0
+			sd.angular_accel_deg = 30.0
+			sd.lateral_drag = 1.4
+			sd.arrival_radius = 240.0
+			sd.hull_radius = 46.0
+			sd.avoidance_radius = 120.0
+			sd.armor_rating = 220.0
+			sd.base_traverse_speed = 200.0
+			sd.base_evasion_chance = 0.10
+			sd.evasion_max_charges = 1
+			sd.evasion_cooldown_sec = 6.0
+			sd.is_carrier = true
+			sd.fighter_wing_capacity = 2
+			sd.bomber_wing_capacity = 1
+			sd.craft_per_wing = 4
+			sd.visual_scale = 2.2
+			sd.hull_color = Color(0.42, 0.66, 0.64, 1.0)
 		_:
 			return null
 	sd.refresh_speed_preview()
@@ -393,14 +417,17 @@ static func _create_canonical_default_obstacle(res_path: String) -> ObstacleData
 	match res_path:
 		"res://data/obstacle_square.tres":
 			od.obstacle_name = "Debris Reef"
+			od.wings_must_detour = true
 			od.heat_modifier = 0.10
 			od.sensor_modifier = 0.0
 		"res://data/obstacle_triangle.tres":
 			od.obstacle_name = "Ion Shoal"
+			od.wings_must_detour = false
 			od.heat_modifier = 0.0
 			od.sensor_modifier = -0.35
 		"res://data/obstacle_circle.tres":
 			od.obstacle_name = "Asteroid Cluster"
+			od.wings_must_detour = true
 			od.heat_modifier = 0.15
 			od.sensor_modifier = -0.15
 		_:

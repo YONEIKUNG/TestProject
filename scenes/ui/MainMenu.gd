@@ -19,6 +19,8 @@ static var REBINDABLE_ACTIONS: Array[Dictionary] = [
 	{"action": "tactical_overlay_hold", "label": "Tactical Overlay"},
 	{"action": "toggle_pause", "label": "Pause / Resume"},
 	{"action": "stop_selected", "label": "Stop Selected"},
+	{"action": "focus_selected", "label": "Focus Camera on Selected"},
+	{"action": "toggle_lock_facing", "label": "Toggle Lock Facing"},
 	{"action": "formation_rank_inc", "label": "Increase Ranks"},
 	{"action": "formation_rank_dec", "label": "Decrease Ranks"},
 ]
@@ -108,6 +110,7 @@ func open_menu() -> void:
 		SimulationClock.set_time_scale(SimulationClock.SPEED_PAUSE)
 	if _tactical_hud != null:
 		_tactical_hud.close_all_submenus()
+		_tactical_hud.close_air_wing_panel()
 
 	_is_open = true
 	_listening_action = ""

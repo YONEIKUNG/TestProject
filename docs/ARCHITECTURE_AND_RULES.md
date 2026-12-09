@@ -1,4 +1,4 @@
-# Architecture & Engineering Rules (Godot 4 — Space Fleet RTT)
+# Architecture & Engineering Rules (Godot 4 — Millennial Sin: Battlefleet)
 
 ## 1. Engine & Language Conventions
 - **Engine:** Godot 4.7+ (Standard Edition, Forward+ Renderer).
@@ -76,6 +76,7 @@ res://
 ### 3.6 Minecraft Server Co-op Baseline (Host = Absolute Truth)
 - **Per-Instance `SpatialHashGrid`:** `SpatialHashGrid` (`res://scripts/core/SpatialHashGrid.gd`) MUST be owned as a per-instance member of `BattleSector` (NEVER a global singleton/Autoload) so multiple sectors or headless host instances stay cleanly isolated.
 - **Simulation / Presentation Separation:** Simulation state (`SquadronAnchor`, `GroupAnchor`, `ShipUnit`, `SimulationClock`) must never depend on viewport size, camera zoom, or UI widgets.
+- **Multi-Instance Co-op Hooks (M1.9):** `CommandBus.active_battle_id` and per-Squadron `battle_id`, `owner_peer_id`, `controller_peer_id` on `SquadronAnchor` prepare multi-battle host routing and Squadron Lending without refactoring kinematics.
 - **Host Authority:** In M4 Co-op, the Host runs the authoritative simulation tick; Clients submit commands through `CommandBus` and render replicated state.
 
 ### 3.7 Fleet → Group → Squadron → Ship Hierarchy & Performance Guardrails

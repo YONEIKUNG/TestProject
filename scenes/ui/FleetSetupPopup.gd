@@ -88,6 +88,7 @@ func open_popup(reset_to_single_squadron: bool = true) -> void:
 
 	if _tactical_hud != null:
 		_tactical_hud.close_all_submenus()
+		_tactical_hud.close_air_wing_panel()
 
 	SimulationClock.set_time_scale(SimulationClock.SPEED_PAUSE)
 	_is_open = true

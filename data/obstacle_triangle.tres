@@ -8,5 +8,6 @@ obstacle_name = "Ion Shoal"
 is_passable = true
 pass_speed_cap_ratio = 0.2
 underpass_bypasses_penalty = false
+wings_must_detour = false
 heat_modifier = 0.0
 sensor_modifier = -0.35

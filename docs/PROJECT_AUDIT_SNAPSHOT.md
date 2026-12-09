@@ -1,15 +1,18 @@
 # Project Audit Snapshot - Space Fleet RTT (Godot 4)
 
-- Generated: 2026-12-09 20:38:01 +07:00
+- Generated: 2026-12-09 22:04:10 +07:00
 - Project Root: C:\GodotProject\TestProject
-- Total Files Bundled: 53
+- Total Files Bundled: 59
 
 ## Table of Contents
 - `project.godot`
 - `docs/ARCHITECTURE_AND_RULES.md`
+- `docs/CODEBASE_GUIDE.md`
 - `docs/GDD.md`
 - `data/battleship.tres`
+- `data/carrier.tres`
 - `data/cruiser.tres`
+- `data/custom_ships/FrigateV1.tres`
 - `data/destroyer.tres`
 - `data/obstacle_circle.tres`
 - `data/obstacle_square.tres`
@@ -29,9 +32,11 @@
 - `scenes/ui/FleetSetupPopup.gd`
 - `scenes/ui/MainMenu.gd`
 - `scenes/ui/TacticalHUD.gd`
+- `scenes/ui/TacticalMinimap.gd`
 - `scenes/units/GroupAnchor.gd`
 - `scenes/units/ShipUnit.gd`
 - `scenes/units/SquadronAnchor.gd`
+- `scenes/units/StrikeWingUnit.gd`
 - `scripts/core/CommandBus.gd`
 - `scripts/core/ShipDataRegistry.gd`
 - `scripts/core/SimulationClock.gd`
@@ -39,14 +44,14 @@
 - `scripts/core/SpriteHitboxGenerator.gd`
 - `scripts/core/StatModifierPipeline.gd`
 - `scripts/core/TacticalUnits.gd`
-- `tests/verify_m1_5.gd`
-- `tests/verify_m1_6.gd`
 - `tests/verify_m1_7a.gd`
 - `tests/verify_m1_7b.gd`
 - `tests/verify_m1_7c.gd`
 - `tests/verify_m1_7d.gd`
 - `tests/verify_m1_7e.gd`
 - `tests/verify_m1_7e_hotfix.gd`
+- `tests/verify_m1_8.gd`
+- `tests/verify_m1_9.gd`
 - `scenes/sector/BattleSector.tscn`
 - `scenes/sector/CameraRig.tscn`
 - `scenes/sector/DummyTarget.tscn`
@@ -56,6 +61,7 @@
 - `scenes/ui/TacticalHUD.tscn`
 - `scenes/units/ShipUnit.tscn`
 - `scenes/units/SquadronAnchor.tscn`
+- `scenes/units/StrikeWingUnit.tscn`
 - `addons/fleet_object_designer/object_designer_dock.tscn`
 - `addons/fleet_object_designer/plugin.cfg`
 
@@ -76,7 +82,7 @@ config_version=5
 
 [application]
 
-config/name="Space Fleet RTT"
+config/name="Millennial Sin: Battlefleet"
 run/main_scene="res://scenes/sector/BattleSector.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
@@ -160,6 +166,16 @@ toggle_main_menu={
 "events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":4194305,"physical_keycode":4194305,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
 ]
 }
+focus_selected={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":70,"physical_keycode":70,"key_label":0,"unicode":102,"location":0,"echo":false,"script":null)
+]
+}
+toggle_lock_facing={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":82,"physical_keycode":82,"key_label":0,"unicode":114,"location":0,"echo":false,"script":null)
+]
+}
 
 [rendering]
 
@@ -171,7 +187,7 @@ environment/defaults/default_clear_color=Color(0.03, 0.05, 0.09, 1)
 ## `docs/ARCHITECTURE_AND_RULES.md`
 
 ```markdown
-# Architecture & Engineering Rules (Godot 4 — Space Fleet RTT)
+# Architecture & Engineering Rules (Godot 4 — Millennial Sin: Battlefleet)
 
 ## 1. Engine & Language Conventions
 - **Engine:** Godot 4.7+ (Standard Edition, Forward+ Renderer).
@@ -249,6 +265,7 @@ res://
 ### 3.6 Minecraft Server Co-op Baseline (Host = Absolute Truth)
 - **Per-Instance `SpatialHashGrid`:** `SpatialHashGrid` (`res://scripts/core/SpatialHashGrid.gd`) MUST be owned as a per-instance member of `BattleSector` (NEVER a global singleton/Autoload) so multiple sectors or headless host instances stay cleanly isolated.
 - **Simulation / Presentation Separation:** Simulation state (`SquadronAnchor`, `GroupAnchor`, `ShipUnit`, `SimulationClock`) must never depend on viewport size, camera zoom, or UI widgets.
+- **Multi-Instance Co-op Hooks (M1.9):** `CommandBus.active_battle_id` and per-Squadron `battle_id`, `owner_peer_id`, `controller_peer_id` on `SquadronAnchor` prepare multi-battle host routing and Squadron Lending without refactoring kinematics.
 - **Host Authority:** In M4 Co-op, the Host runs the authoritative simulation tick; Clients submit commands through `CommandBus` and render replicated state.
 
 ### 3.7 Fleet → Group → Squadron → Ship Hierarchy & Performance Guardrails
@@ -279,10 +296,99 @@ res://
 
 ---
 
+## `docs/CODEBASE_GUIDE.md`
+
+```markdown
+# Millennial Sin: Battlefleet — Codebase Maintenance Guide
+
+A plain-language map of the Godot 4 project so you can quickly find, tune, and extend any system before and during Milestone 2+.
+
+---
+
+## 1. Folder Map (What Lives Where)
+
+| Folder | Purpose | Key Files |
+| :--- | :--- | :--- |
+| `data/` | Ship & Obstacle stat profiles (`.tres`) and `@tool` setup resources | `ShipData.gd`, `destroyer.tres`, `cruiser.tres`, `battleship.tres`, `carrier.tres`, `ObstacleData.gd`, `obstacle_*.tres`, `custom_ships/FrigateV1.tres` |
+| `scripts/core/` | Core engine systems & Autoloads | `CommandBus.gd` (Autoload), `SimulationClock.gd` (Autoload), `SpatialHashGrid.gd`, `TacticalUnits.gd`, `StatModifierPipeline.gd`, `SpriteHitboxGenerator.gd`, `ShipDataRegistry.gd` |
+| `scenes/sector/` | Main playable sector, camera, terrain & test target | `BattleSector.tscn/.gd`, `CameraRig.tscn/.gd`, `SectorObstacle.tscn/.gd`, `DummyTarget.tscn/.gd` |
+| `scenes/units/` | Fleet simulation entities | `SquadronAnchor.tscn/.gd`, `GroupAnchor.gd`, `ShipUnit.tscn/.gd`, `StrikeWingUnit.tscn/.gd` |
+| `scenes/ui/` | All UI overlays, Navigation Bar, Minimap & Menus | `TacticalHUD.tscn/.gd`, `TacticalMinimap.gd`, `MainMenu.tscn/.gd`, `FleetSetupPopup.tscn/.gd` |
+| `assets/themes/` | Shared UI visual theme | `tactical_ui_theme.tres` |
+| `addons/fleet_object_designer/` | Godot Editor Plugin Dock for designing Ships & Obstacles | `plugin.gd`, `designer_category_spec.gd`, `object_designer_dock.tscn/.gd` |
+| `tests/` | Automated Godot headless verification suites | `verify_m1_7*.tscn/.gd`, `verify_m1_8.tscn/.gd`, `verify_m1_9.tscn/.gd` |
+| `docs/` | Design & Architecture documentation | `GDD.md` (v1.7), `ARCHITECTURE_AND_RULES.md`, `CODEBASE_GUIDE.md`, `PROJECT_AUDIT_SNAPSHOT.md` |
+| `tools/` | Developer utilities | `export_audit_snapshot.ps1` |
+
+---
+
+## 2. Quick Tuning Cheat Sheet (Exact File + Property)
+
+### A. Ship Speeds, Turn Rates, Radii & Carrier Hangars
+- **Where:** Open any `.tres` in `data/` (`destroyer.tres`, `cruiser.tres`, `battleship.tres`, `carrier.tres`) or `data/custom_ships/` (`FrigateV1.tres`) — or click them in Godot's **Object Designer** dock!
+- **Scale Formula (`TacticalUnits.gd`):** `1 px = 2.0 km` (`max_speed = 160 px/s` → `320.0 km/s`; `speed_preview_kms` updates live in the Inspector).
+- **Key Properties (`data/ShipData.gd`):**
+  - `max_speed`, `acceleration`, `turn_rate_deg`, `angular_accel_deg`, `lateral_drag`
+  - `hull_radius` (physical hull collision) vs `avoidance_radius` (soft avoidance / underpass trigger)
+  - `underpass_scale`, `underpass_dive_duration`, `underpass_transition_speed_ratio`
+  - `armor_rating`, `base_evasion_chance`, `evasion_max_charges`, `evasion_cooldown_sec`
+  - `is_carrier`, `fighter_wing_capacity`, `bomber_wing_capacity`, `craft_per_wing`
+  - `hull_sprite` (assign a `+X` right-facing sprite to auto-generate simplified hitboxes via `SpriteHitboxGenerator`)
+
+### B. Fighter Wings & Bomber Wings Speeds and Orbits
+- **Where:** `scenes/units/StrikeWingUnit.gd`
+- **Constants / Exports:**
+  - `FIGHTER_MAX_SPEED = 260.0` (`520 km/s`), `FIGHTER_TURN_RATE_DEG = 150.0`
+  - `BOMBER_MAX_SPEED = 210.0` (`420 km/s`), `BOMBER_TURN_RATE_DEG = 105.0`
+  - `cap_orbit_radius = 140.0`, `intercept_orbit_radius = 78.0`, `dock_distance = 24.0`
+
+### C. Obstacles & Wing Detour Behavior
+- **Where:** `data/obstacle_square.tres` (Debris Reef), `data/obstacle_triangle.tres` (Ion Shoal), `data/obstacle_circle.tres` (Asteroid Cluster), schema in `data/ObstacleData.gd`.
+- **Key Properties:**
+  - `is_passable`, `pass_speed_cap_ratio` (`0.20` = 20% speed inside hazard), `underpass_bypasses_penalty`
+  - `wings_must_detour` (`true` = Carrier Wings fly around massive solid obstacles; `false` = Wings fly over fields)
+  - `heat_modifier`, `sensor_modifier` (hooks for M2/M3)
+
+### D. UI Colors, Fonts & Panels
+- **Where:** `assets/themes/tactical_ui_theme.tres` (shared by `TacticalHUD`, `MainMenu`, and `FleetSetupPopup`).
+- **Dynamic Accent Highlights:** `TacticalHUD.gd` (`_build_styles()` for cyan active / amber warning / red stop highlights).
+- **Minimap Size:** `scenes/ui/TacticalMinimap.gd` (`BASE_SIZE = 220.0`, `MAGNIFIED_SIZE = 330.0`).
+
+### E. Hotkeys & Keybinding Menu
+- **Default Bindings:** `project.godot` under `[input]` (`WASD`, `Spacebar`, `P`, `Backspace`, `ESC`, `F`, `R`, `+/-`, `1–0`).
+- **Session Rebinding Menu:** `scenes/ui/MainMenu.gd` (`REBINDABLE_ACTIONS` array — add any new action there to expose it in the `ESC → Keybinding` panel).
+
+### F. Group Formations & Movement Rules
+- **Independent Group Move (Default):** Selecting 2+ Squadrons and Right-Clicking moves each Squadron independently at its own speed to its Port/Starboard destination (`BattleSector.gd` → `handle_right_click_order`).
+- **3 Cohesive Exceptions (`GroupAnchor.gd`):**
+  1. Bound Group (`Ctrl+1..0`) with an active **`(GROUP)` Unified Formation** (`Line/Column/Wedge/Dispersed (GROUP)`).
+  2. **Arrow Pad** holds/nudges (`BattleSector.gd` → `step_arrow_pad_hold`).
+  3. **`Alt + Left-Drag`** and **`Alt + Ctrl + Left-Drag`** (translation + rotation in `BattleSector.gd` → `commit_formation_drag`).
+
+### G. Where Future Milestone 2 Combat Plugs In
+- **6-Step Layered Damage Pipeline & Modifiers:** Build on `scripts/core/StatModifierPipeline.gd` (`FLAT`, `ADD_PCT`, `MULT` labeled modifiers).
+- **Projectiles & Weapons:** Add centralized `ProjectileManager` under `scenes/systems/` (never 1 Node per bullet) and `WeaponData` tab inside `addons/fleet_object_designer/designer_category_spec.gd`.
+- **Co-op Multi-Battle Routing (M4):** Use `CommandBus.active_battle_id` and `SquadronAnchor` fields (`battle_id`, `owner_peer_id`, `controller_peer_id`).
+
+---
+
+## 3. Running Headless Tests & Exporting Audit Snapshots
+- **Run a Verification Suite (PowerShell):**
+  ```powershell
+  C:\GodotProject\Godot\Godot_v4.7.2-stable_win64_console.exe --headless --path C:\GodotProject\TestProject res://tests/verify_m1_9.tscn
+  ```
+- **Regenerate Audit Snapshot:**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File "C:\GodotProject\TestProject\tools\export_audit_snapshot.ps1"
+  ```
+```
+
+---
+
 ## `docs/GDD.md`
 
 ```markdown
-# Game Design Document (GDD v1.5) — Space Fleet RTT (Godot 4)
+# Game Design Document (GDD v1.7) — Millennial Sin: Battlefleet (Godot 4)
 
 ## 1. ข้อมูลพื้นฐานและแนวคิดหลัก (Core Concept & Scope)
 * **แนวเกม (Genre):** Real-Time Tactics (RTT) — PvE รองรับการต่อยอดเป็น **Host-Authoritative Co-op Multiplayer (Minecraft Server Baseline)**
@@ -382,9 +488,9 @@ res://
 | :---: | :--- | :--- | :---: |
 | **1** | **M1.0–1.7d** | Core Formation & Movement Sandbox: `CommandBus`, Kinematic Ghost Anchor, 3 Ship Classes (DD/CA/BB), `SpatialHashGrid`, 3-Phase Underpass, Port/Starboard Group Engine, 2-Row NavBar, Doctrines, Lock Facing + `DummyTarget`, 5s Arrow Pad, `SimulationClock` + Co-op Votes, RTS Controls (`Alt+Drag`, `Shift+Queue`, `Backspace`), `Unit Profile` + `StatModifierPipeline` | เสร็จสมบูรณ์ |
 | **2** | **M1.7e + Hotfix** | `TacticalUnits` (`1 px = 2 km`, `km/s`), Audit Polish (EMA/Deadband Speed, Rel-Vel Lookahead, Wide-Arc Detour, Group Queue-Tail), `MainMenu` (`ESC` + Temporary Keybinding), `tactical_ui_theme.tres`, `SpriteHitboxGenerator`, **F5 Pre-Battle Fleet Setup Popup + Default/Custom Reset**, **Modular `Object Designer` Plugin Template** (`Ships` / `Obstacles` + `Weapons`/`Wings`/`Traits` templates) & GitHub Sync | **เสร็จสมบูรณ์** |
-| **3** | **M1.8** | **Carrier Class & Hybrid `Fighter Wings` / `Bomber Wings` Control:** Independent Strike Craft Layer, Launch/Recall/Orbit/Intercept orders & Sub-Menu above Navigation Bar | ถัดไป |
-| **4** | **M1.9** | **Folder/Code Refactor & Freeze:** `CODEBASE_GUIDE.md`, cleanup legacy `m1_5/m1_6` tests, In-Game Dev Tool Foundation, Multi-Instance Co-op Hooks (`battle_id`, `owner/controller_peer_id`, separated `traverse_speed` vs `combat_speed`), & **Golden Backup / Git Tag Freeze** before M2 | แผนงาน |
-| **5** | **M2.1** | **Tactical Combat Foundation:** Reactor & Heat/Overheat Economy, Coaxial vs Turret Firing Arcs, Centralized `ProjectileManager`, Energy Weapons & Deflector Shield | แผนงาน |
+| **3** | **M1.8** | **Carrier Class & Hybrid `Fighter Wings` / `Bomber Wings` Control:** Independent Strike Craft Layer (`z_index = 15`), `CAP` / `INTERCEPT` / `STRIKE` / `RECALL` orders, Group `WAIT MIX` fix & `AirWingPanel` Sub-Menu above Navigation Bar | **เสร็จสมบูรณ์** |
+| **4** | **M1.9** | **Tactical Minimap, Bound-Group Formations, Control Polish & Golden Freeze:** Top-Right `TacticalMinimap` (`1.5x` Magnifier), Bound Custom Group `(GROUP)` Unified Mega-Formations (`Line/Column/Wedge/Dispersed (GROUP)`), Independent Group Move (with 3 Cohesive Exceptions), `Alt+Ctrl+Drag` Rotation, `F` / Double-Tap Camera Focus, `R` Lock Facing, Direct Wing Click + `wings_must_detour`, `Unit Profile` `MAX CAP`, `FrigateV1` Balance, `CODEBASE_GUIDE.md`, Co-op Instance Hooks & **Golden Freeze (`Millennial Sin: Battlefleet`)** | **เสร็จสมบูรณ์** |
+| **5** | **M2.1** | **Tactical Combat Foundation:** Reactor & Heat/Overheat Economy, Coaxial vs Turret Firing Arcs, Centralized `ProjectileManager`, Energy Weapons & Deflector Shield | ถัดไป |
 | **6** | **M2.2** | **Decisive Weapons & Active Defense:** Kinetic & Missile Ballistics (100% Deflector Bypass), Point-Defense (PD) Priority, Auto + 4-Directional Manual Phase Shield (*Brace for Impact*) | แผนงาน |
 | **7** | **M2.3** | **Evasion, Underpass Combat & Wings Combat:** Evasion Token + Pass-Through Chain, 0.0–0.5s Dive Reset rules, 6-Step Layered Damage Pipeline completion & `Fighter`/`Bomber Wings` Combat Loop | แผนงาน |
 | **8** | **M3.1** | **Strategy Map Dual-Space Foundation:** 64-bit Dual-Space Sector Map, `Task Force` traversal (`traverse_speed`), Engagement Bubble, Reinforcement Countdown & Pursuit Stack | แผนงาน |
@@ -399,7 +505,7 @@ res://
 ## `data/battleship.tres`
 
 ```ini
-[gd_resource type="Resource" script_class="ShipData" format=3]
+[gd_resource type="Resource" script_class="ShipData" format=3 uid="uid://b7vbr3e2w6koq"]
 
 [ext_resource type="Script" uid="uid://bfivqo8hua2up" path="res://data/ShipData.gd" id="1_ship_data"]
 
@@ -417,6 +523,37 @@ lateral_drag = 1.6
 arrival_radius = 220.0
 hull_radius = 38.0
 avoidance_radius = 102.0
+armor_rating = 300.0
+base_traverse_speed = 220.0
+base_evasion_chance = 0.15
+evasion_max_charges = 1
+visual_scale = 1.9
+hull_color = Color(0.46, 0.58, 0.74, 1)
+```
+
+---
+
+## `data/carrier.tres`
+
+```ini
+[gd_resource type="Resource" script_class="ShipData" format=3]
+
+[ext_resource type="Script" uid="uid://bfivqo8hua2up" path="res://data/ShipData.gd" id="1_ship_data"]
+
+[resource]
+script = ExtResource("1_ship_data")
+ship_class_name = "Carrier"
+ship_size_tier = 4
+is_default_ship = true
+speed_preview_kms = "Max: 144.0 km/s | Cruise: 115.2 km/s | Reverse: 72.0 km/s"
+max_speed = 72.0
+acceleration = 26.0
+turn_rate_deg = 18.0
+angular_accel_deg = 30.0
+lateral_drag = 1.4
+arrival_radius = 240.0
+hull_radius = 46.0
+avoidance_radius = 120.0
 underpass_scale = 0.5
 underpass_dive_duration = 1.0
 underpass_transition_speed_ratio = 0.75
@@ -426,15 +563,19 @@ rcs_max_slide_time_sec = 2.0
 rcs_reenter_slide_time_sec = 1.6
 arrow_pad_max_slide_time_sec = 5.0
 arrow_pad_reenter_slide_time_sec = 4.2
-is_combat_ship = true
-armor_rating = 300.0
-base_traverse_speed = 220.0
-base_evasion_chance = 0.15
+is_combat_ship = false
+armor_rating = 220.0
+base_traverse_speed = 200.0
+base_evasion_chance = 0.1
 evasion_max_charges = 1
-evasion_cooldown_sec = 5.0
+evasion_cooldown_sec = 6.0
+is_carrier = true
+fighter_wing_capacity = 2
+bomber_wing_capacity = 1
+craft_per_wing = 4
 hitbox_epsilon = 2.0
-visual_scale = 1.9
-hull_color = Color(0.46, 0.58, 0.74, 1)
+visual_scale = 2.2
+hull_color = Color(0.42, 0.66, 0.64, 1)
 ```
 
 ---
@@ -478,6 +619,54 @@ evasion_cooldown_sec = 5.0
 hitbox_epsilon = 2.0
 visual_scale = 1.4
 hull_color = Color(0.56, 0.72, 0.9, 1)
+```
+
+---
+
+## `data/custom_ships/FrigateV1.tres`
+
+```ini
+[gd_resource type="Resource" script_class="ShipData" format=3 uid="uid://dpatrvo8wksfe"]
+
+[ext_resource type="Script" uid="uid://bfivqo8hua2up" path="res://data/ShipData.gd" id="1_urm4u"]
+
+[resource]
+script = ExtResource("1_urm4u")
+ship_class_name = "Frigate"
+ship_size_tier = 1
+is_default_ship = false
+speed_preview_kms = "Max: 440.0 km/s | Cruise: 352.0 km/s | Reverse: 220.0 km/s"
+max_speed = 220.0
+acceleration = 92.0
+turn_rate_deg = 68.0
+angular_accel_deg = 110.0
+lateral_drag = 2.8
+arrival_radius = 125.0
+hull_radius = 15.0
+avoidance_radius = 40.0
+underpass_scale = 0.65
+underpass_dive_duration = 0.7
+underpass_transition_speed_ratio = 0.75
+reverse_speed_ratio = 0.5
+rcs_speed_ratio = 0.25
+rcs_max_slide_time_sec = 2.0
+rcs_reenter_slide_time_sec = 1.6
+arrow_pad_max_slide_time_sec = 5.0
+arrow_pad_reenter_slide_time_sec = 4.2
+is_combat_ship = true
+armor_rating = 40.0
+base_traverse_speed = 440.0
+base_evasion_chance = 0.9
+evasion_max_charges = 2
+evasion_cooldown_sec = 5.0
+is_carrier = false
+fighter_wing_capacity = 0
+bomber_wing_capacity = 0
+craft_per_wing = 4
+hitbox_epsilon = 2.0
+visual_scale = 0.8
+hull_color = Color(0, 1, 0.56078434, 1)
+metadata/_custom_type_script = "uid://bfivqo8hua2up"
 ```
 
 ---
@@ -538,6 +727,7 @@ obstacle_name = "Asteroid Cluster"
 is_passable = true
 pass_speed_cap_ratio = 0.2
 underpass_bypasses_penalty = false
+wings_must_detour = true
 heat_modifier = 0.15
 sensor_modifier = -0.15
 ```
@@ -557,6 +747,7 @@ obstacle_name = "Debris Reef"
 is_passable = true
 pass_speed_cap_ratio = 0.2
 underpass_bypasses_penalty = false
+wings_must_detour = true
 heat_modifier = 0.1
 sensor_modifier = 0.0
 ```
@@ -576,6 +767,7 @@ obstacle_name = "Ion Shoal"
 is_passable = true
 pass_speed_cap_ratio = 0.2
 underpass_bypasses_penalty = false
+wings_must_detour = false
 heat_modifier = 0.0
 sensor_modifier = -0.35
 ```
@@ -943,11 +1135,12 @@ static func build_default_categories() -> Array[DesignerCategorySpec]:
 	ships_spec.display_name = "Ships"
 	ships_spec.is_implemented = true
 	ships_spec.planned_milestone = "Active"
-	ships_spec.description = "Built-in Default Ships (Destroyer, Cruiser, Battleship) & Custom ShipData (.tres) profiles."
+	ships_spec.description = "Built-in Default Ships (Destroyer, Cruiser, Battleship, Carrier) & Custom ShipData (.tres) profiles."
 	ships_spec.default_paths = [
 		"res://data/destroyer.tres",
 		"res://data/cruiser.tres",
 		"res://data/battleship.tres",
+		"res://data/carrier.tres",
 	]
 	ships_spec.custom_dir = "res://data/custom_ships"
 	ships_spec.file_prefix = "custom_ship"
@@ -1099,6 +1292,29 @@ static func _create_canonical_default_ship(res_path: String) -> ShipData:
 			sd.evasion_max_charges = 1
 			sd.visual_scale = 1.9
 			sd.hull_color = Color(0.46, 0.58, 0.74, 1.0)
+		"res://data/carrier.tres":
+			sd.ship_class_name = "Carrier"
+			sd.ship_size_tier = 4
+			sd.is_combat_ship = false
+			sd.max_speed = 72.0
+			sd.acceleration = 26.0
+			sd.turn_rate_deg = 18.0
+			sd.angular_accel_deg = 30.0
+			sd.lateral_drag = 1.4
+			sd.arrival_radius = 240.0
+			sd.hull_radius = 46.0
+			sd.avoidance_radius = 120.0
+			sd.armor_rating = 220.0
+			sd.base_traverse_speed = 200.0
+			sd.base_evasion_chance = 0.10
+			sd.evasion_max_charges = 1
+			sd.evasion_cooldown_sec = 6.0
+			sd.is_carrier = true
+			sd.fighter_wing_capacity = 2
+			sd.bomber_wing_capacity = 1
+			sd.craft_per_wing = 4
+			sd.visual_scale = 2.2
+			sd.hull_color = Color(0.42, 0.66, 0.64, 1.0)
 		_:
 			return null
 	sd.refresh_speed_preview()
@@ -1124,14 +1340,17 @@ static func _create_canonical_default_obstacle(res_path: String) -> ObstacleData
 	match res_path:
 		"res://data/obstacle_square.tres":
 			od.obstacle_name = "Debris Reef"
+			od.wings_must_detour = true
 			od.heat_modifier = 0.10
 			od.sensor_modifier = 0.0
 		"res://data/obstacle_triangle.tres":
 			od.obstacle_name = "Ion Shoal"
+			od.wings_must_detour = false
 			od.heat_modifier = 0.0
 			od.sensor_modifier = -0.35
 		"res://data/obstacle_circle.tres":
 			od.obstacle_name = "Asteroid Cluster"
+			od.wings_must_detour = true
 			od.heat_modifier = 0.15
 			od.sensor_modifier = -0.15
 		_:
@@ -1502,6 +1721,9 @@ extends Resource
 ## If false (environmental/field hazards like nebulae, jamming, asteroid fields), submerged
 ## ships still obey pass_speed_cap_ratio * max_speed while inside the obstacle.
 @export var underpass_bypasses_penalty: bool = false
+## If true, Carrier Fighter/Bomber Wings detour around this massive physical obstacle (e.g., dense asteroids/debris).
+## If false (e.g., Ion Shoals / sensor nebulae), Strike Wings fly freely over it.
+@export var wings_must_detour: bool = false
 ## Passive reactor heat generation/dissipation modifier inside this field (Milestone 2 hook).
 @export_range(-1.0, 1.0, 0.05) var heat_modifier: float = 0.0
 ## Sensor range / detection modifier inside this field (negative = obscures radar; Milestone 3 hook).
@@ -1607,6 +1829,16 @@ var underpass_speed_ratio: float:
 ## Seconds required to regenerate one Evasion Token charge (Milestone 2).
 @export_range(0.5, 30.0, 0.5) var evasion_cooldown_sec: float = 5.0
 
+@export_group("Carrier & Air Wings")
+## Marks this hull as a Carrier capable of launching independent Fighter & Bomber Wings.
+@export var is_carrier: bool = false
+## Number of Fighter Wings carried in this Carrier's hangar bay (0-6).
+@export_range(0, 6, 1) var fighter_wing_capacity: int = 0
+## Number of Bomber Wings carried in this Carrier's hangar bay (0-6).
+@export_range(0, 6, 1) var bomber_wing_capacity: int = 0
+## Number of individual strike craft rendered per launched Wing cluster (1-8).
+@export_range(1, 8, 1) var craft_per_wing: int = 4
+
 @export_group("Visuals")
 ## Optional 2D hull texture (+X bow facing right). When assigned, SpriteHitboxGenerator auto-builds the hull polygon.
 @export var hull_sprite: Texture2D = null
@@ -1651,11 +1883,13 @@ enum ShipClassPreset {
 	CRUISER,
 	BATTLESHIP,
 	CUSTOM,
+	CARRIER,
 }
 
 static var DESTROYER_RES: ShipData = preload("res://data/destroyer.tres")
 static var CRUISER_RES: ShipData = preload("res://data/cruiser.tres")
 static var BATTLESHIP_RES: ShipData = preload("res://data/battleship.tres")
+static var CARRIER_RES: ShipData = preload("res://data/carrier.tres")
 
 @export var ship_class: ShipClassPreset = ShipClassPreset.DESTROYER:
 	set(value):
@@ -1681,6 +1915,8 @@ func resolve_ship_data() -> ShipData:
 			return CRUISER_RES
 		ShipClassPreset.BATTLESHIP:
 			return BATTLESHIP_RES
+		ShipClassPreset.CARRIER:
+			return CARRIER_RES
 		ShipClassPreset.CUSTOM:
 			return custom_ship_data if custom_ship_data != null else DESTROYER_RES
 	return DESTROYER_RES
@@ -1697,6 +1933,8 @@ func get_display_class_name() -> String:
 			return "Cruiser"
 		ShipClassPreset.BATTLESHIP:
 			return "Battleship"
+		ShipClassPreset.CARRIER:
+			return "Carrier"
 	return "Custom"
 ```
 
@@ -1795,7 +2033,7 @@ func refresh_summary() -> void:
 		roster_summary = "Total: 0 Ships (Empty - defaults to 1 Destroyer)"
 		return
 
-	var ordered_keys: Array[String] = ["Battleship", "Cruiser", "Destroyer"]
+	var ordered_keys: Array[String] = ["Carrier", "Battleship", "Cruiser", "Destroyer"]
 	var parts: Array[String] = []
 	for k: String in ordered_keys:
 		if counts.has(k):
@@ -1835,6 +2073,7 @@ const SQUADRON_SCENE: PackedScene = preload("res://scenes/units/SquadronAnchor.t
 static var DESTROYER_DATA: ShipData = preload("res://data/destroyer.tres")
 static var CRUISER_DATA: ShipData = preload("res://data/cruiser.tres")
 static var BATTLESHIP_DATA: ShipData = preload("res://data/battleship.tres")
+static var CARRIER_DATA: ShipData = preload("res://data/carrier.tres")
 
 @export var min_facing_drag_distance: float = 16.0
 @export var multi_squadron_padding: float = 135.0
@@ -1901,9 +2140,14 @@ var _box_current_world: Vector2 = Vector2.ZERO
 var _is_formation_dragging: bool = false
 var _formation_drag_origin_world: Vector2 = Vector2.ZERO
 var _formation_drag_current_world: Vector2 = Vector2.ZERO
+var _formation_drag_angle_delta: float = 0.0
+var _formation_drag_last_mouse_x: float = 0.0
 var _formation_drag_squadrons: Array[SquadronAnchor] = []
 var _formation_drag_start_positions: Dictionary = {} # int sq_id -> Vector2
 var _formation_drag_start_facings: Dictionary = {} # int sq_id -> float
+
+var _last_hotkey_slot: int = -1
+var _last_hotkey_time_ms: int = 0
 
 var _tactical_overlay_forced: bool = false
 var _tactical_overlay_active: bool = false
@@ -1922,6 +2166,7 @@ func _ready() -> void:
 		return
 
 	CommandBus.group_move_ordered.connect(_on_group_move_ordered)
+	CommandBus.group_unified_formation_ordered.connect(_on_group_unified_formation_ordered)
 	CommandBus.squadron_stop_ordered.connect(_on_squadron_stop_ordered)
 
 	if use_inspector_setup and not squadron_configs.is_empty():
@@ -1950,6 +2195,8 @@ func _exit_tree() -> void:
 		return
 	if CommandBus.group_move_ordered.is_connected(_on_group_move_ordered):
 		CommandBus.group_move_ordered.disconnect(_on_group_move_ordered)
+	if CommandBus.group_unified_formation_ordered.is_connected(_on_group_unified_formation_ordered):
+		CommandBus.group_unified_formation_ordered.disconnect(_on_group_unified_formation_ordered)
 	if CommandBus.squadron_stop_ordered.is_connected(_on_squadron_stop_ordered):
 		CommandBus.squadron_stop_ordered.disconnect(_on_squadron_stop_ordered)
 
@@ -2007,6 +2254,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_pause"):
 		SimulationClock.toggle_pause()
 		return
+	if event.is_action_pressed("focus_selected"):
+		focus_camera_on_selection()
+		return
+	if event.is_action_pressed("toggle_lock_facing"):
+		toggle_lock_facing_on_selected()
+		return
 	if event.is_action_pressed("stop_selected"):
 		_issue_stop_to_selected()
 		return
@@ -2048,13 +2301,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mouse_event.pressed:
 				if _is_formation_dragging:
 					cancel_formation_drag()
+				elif tactical_hud != null and tactical_hud.is_air_wing_panel_open() and not tactical_hud.get_selected_air_wings().is_empty():
+					handle_wing_right_click_order(get_global_mouse_position())
 				else:
 					_begin_order_drag()
 			elif _is_dragging_order:
 				_commit_order_drag(mouse_event.shift_pressed)
 	elif event is InputEventMouseMotion:
 		if _is_formation_dragging:
-			update_formation_drag_at(get_global_mouse_position())
+			var mm: InputEventMouseMotion = event as InputEventMouseMotion
+			update_formation_drag_at(get_global_mouse_position(), mm.ctrl_pressed)
 		elif _is_dragging_order:
 			_drag_current_world = get_global_mouse_position()
 			queue_redraw()
@@ -2232,8 +2488,11 @@ func spawn_from_setup_specs(specs: Array[Dictionary]) -> void:
 			var col: int = i % 5
 			var row: int = floori(float(i) / 5.0)
 			var cols_in_row: int = mini(5, count - row * 5)
-			var start_x: float = -120.0 - float(cols_in_row - 1) * 130.0
-			desired_pos = Vector2(start_x + float(col) * 260.0, 40.0 + float(row) * 320.0)
+			# Wide >= 520 px default spawn spacing so 4-10 Squadrons never overlap on frame 0.
+			var spacing_x: float = 540.0
+			var spacing_y: float = 540.0
+			var start_x: float = -float(cols_in_row - 1) * spacing_x * 0.5
+			desired_pos = Vector2(start_x + float(col) * spacing_x, 40.0 + float(row) * spacing_y)
 
 		sq.position = desired_pos
 		add_child(sq)
@@ -2337,7 +2596,12 @@ func handle_number_hotkey(
 			hotkeys_changed.emit()
 		return
 
-	# Default / Custom selection for keys 1-9, 0 (slot 10).
+	# Default / Custom selection for keys 1-9, 0 (slot 10) with double-tap camera focus.
+	var now_ms: int = Time.get_ticks_msec()
+	var is_double_tap: bool = (not shift_held) and (_last_hotkey_slot == slot_num) and ((now_ms - _last_hotkey_time_ms) <= 350)
+	_last_hotkey_slot = slot_num
+	_last_hotkey_time_ms = now_ms
+
 	if custom_group_bindings.has(slot_num):
 		var raw_ids: Array = custom_group_bindings[slot_num]
 		var valid_ids: Array[int] = []
@@ -2355,11 +2619,81 @@ func handle_number_hotkey(
 			_sort_selected_ids()
 			_apply_selection_visuals()
 			selection_changed.emit(selected_squadron_ids.duplicate())
+			if is_double_tap:
+				focus_camera_on_selection()
 		return
 
 	# Unbound number key selects Squadron with matching squadron_id (1..10).
 	if get_squadron_by_id(slot_num) != null:
 		select_squadron_by_click(slot_num, shift_held)
+		if is_double_tap:
+			focus_camera_on_selection()
+
+
+func is_selection_bound_group(ids: Array[int] = []) -> bool:
+	var target_ids: Array[int] = selected_squadron_ids if ids.is_empty() else ids
+	if target_ids.size() < 2:
+		return false
+	var sorted_sel: Array[int] = target_ids.duplicate()
+	sorted_sel.sort()
+	for slot_key: Variant in custom_group_bindings.keys():
+		var raw: Array = custom_group_bindings[slot_key] as Array
+		if raw.size() != sorted_sel.size():
+			continue
+		var sorted_bound: Array[int] = []
+		for item: Variant in raw:
+			sorted_bound.append(int(item))
+		sorted_bound.sort()
+		if sorted_bound == sorted_sel:
+			return true
+	return false
+
+
+func get_active_unified_group_for_selection(selected: Array[SquadronAnchor]) -> GroupAnchor:
+	if selected.size() < 2:
+		return null
+	for grp: GroupAnchor in group_anchors:
+		if is_instance_valid(grp) and grp.is_unified_formation and grp.matches_members(selected):
+			return grp
+	return null
+
+
+func break_unified_group_for_squadron(sq: SquadronAnchor) -> void:
+	for grp: GroupAnchor in group_anchors:
+		if is_instance_valid(grp) and grp.is_unified_formation and grp.member_squadrons.has(sq):
+			grp.clear_group()
+
+
+func focus_camera_on_selection() -> Vector2:
+	var selected: Array[SquadronAnchor] = get_selected_squadrons()
+	if selected.is_empty():
+		return camera_rig._target_position if camera_rig != null else Vector2.ZERO
+
+	var focus_pos: Vector2 = Vector2.ZERO
+	if selected.size() == 1:
+		var sq: SquadronAnchor = selected[0]
+		focus_pos = (
+			sq.flagship.global_position
+			if (sq.flagship != null and is_instance_valid(sq.flagship))
+			else sq.global_position
+		)
+	else:
+		for sq: SquadronAnchor in selected:
+			focus_pos += sq.global_position
+		focus_pos /= float(selected.size())
+
+	if camera_rig != null:
+		camera_rig.focus_world_position(focus_pos)
+	return focus_pos
+
+
+func toggle_lock_facing_on_selected() -> void:
+	var selected: Array[SquadronAnchor] = get_selected_squadrons()
+	if selected.is_empty():
+		return
+	var next_lock: bool = not selected[0].lock_facing
+	for sq: SquadronAnchor in selected:
+		CommandBus.issue_lock_facing_order(sq.squadron_id, next_lock)
 
 
 func get_custom_hotkey_badges_for_squadron(squadron_id: int) -> Array[int]:
@@ -2460,8 +2794,10 @@ func step_arrow_pad_hold(delta: float) -> void:
 		return
 
 	_arrow_hold_elapsed += delta
-	for sq: SquadronAnchor in selected:
-		_detach_squadron_from_groups(sq)
+	var unified_grp: GroupAnchor = get_active_unified_group_for_selection(selected)
+	if unified_grp == null:
+		for sq: SquadronAnchor in selected:
+			_detach_squadron_from_groups(sq)
 
 	if _arrow_hold_local_dir.length_squared() > 0.01:
 		var min_max_speed: float = INF
@@ -2472,14 +2808,27 @@ func step_arrow_pad_hold(delta: float) -> void:
 		var hold_speed: float = min_max_speed * arrow_pad_hold_speed_ratio
 		var step_dist: float = hold_speed * delta
 		_arrow_hold_applied_dist += step_dist
-		for sq: SquadronAnchor in selected:
-			var world_step: Vector2 = _arrow_hold_local_dir.rotated(sq.rotation) * step_dist
-			CommandBus.issue_nudge_order(sq.squadron_id, world_step)
+		if unified_grp != null:
+			unified_grp.nudge_unified_group(_arrow_hold_local_dir.rotated(unified_grp.rotation) * step_dist)
+		elif selected.size() >= 2:
+			# Exception 2: Arrow Pad moves entire Group cohesively along shared Group heading.
+			var heading_sum: Vector2 = Vector2.ZERO
+			for sq: SquadronAnchor in selected:
+				heading_sum += Vector2.RIGHT.rotated(sq.rotation)
+			var shared_rot: float = heading_sum.angle() if heading_sum.length_squared() > 0.01 else selected[0].rotation
+			var world_step: Vector2 = _arrow_hold_local_dir.rotated(shared_rot) * step_dist
+			for sq: SquadronAnchor in selected:
+				CommandBus.issue_nudge_order(sq.squadron_id, world_step)
+		else:
+			var world_step: Vector2 = _arrow_hold_local_dir.rotated(selected[0].rotation) * step_dist
+			CommandBus.issue_nudge_order(selected[0].squadron_id, world_step)
 	elif absf(_arrow_hold_rot_sign) > 0.01:
 		var step_deg: float = _arrow_hold_rot_sign * arrow_pad_hold_rotate_deg_sec * delta
 		_arrow_hold_applied_rot_deg += absf(step_deg)
 		var step_rad: float = deg_to_rad(step_deg)
-		if selected.size() == 1:
+		if unified_grp != null:
+			unified_grp.rotate_unified_group(step_rad)
+		elif selected.size() == 1:
 			CommandBus.issue_rotate_order(selected[0].squadron_id, step_rad)
 		else:
 			var centroid: Vector2 = Vector2.ZERO
@@ -2583,6 +2932,8 @@ func begin_formation_drag_at(world_pos: Vector2) -> bool:
 	_is_formation_dragging = true
 	_formation_drag_origin_world = world_pos
 	_formation_drag_current_world = world_pos
+	_formation_drag_angle_delta = 0.0
+	_formation_drag_last_mouse_x = world_pos.x
 	_formation_drag_squadrons = selected.duplicate()
 	_formation_drag_start_positions.clear()
 	_formation_drag_start_facings.clear()
@@ -2593,10 +2944,15 @@ func begin_formation_drag_at(world_pos: Vector2) -> bool:
 	return true
 
 
-func update_formation_drag_at(world_pos: Vector2) -> void:
+func update_formation_drag_at(world_pos: Vector2, ctrl_held: bool = false) -> void:
 	if not _is_formation_dragging:
 		return
-	_formation_drag_current_world = world_pos
+	if ctrl_held:
+		var dx: float = world_pos.x - _formation_drag_last_mouse_x
+		_formation_drag_angle_delta = wrapf(_formation_drag_angle_delta + dx * 0.008, -PI, PI)
+	else:
+		_formation_drag_current_world = world_pos
+	_formation_drag_last_mouse_x = world_pos.x
 	queue_redraw()
 
 
@@ -2604,6 +2960,7 @@ func cancel_formation_drag() -> void:
 	if not _is_formation_dragging:
 		return
 	_is_formation_dragging = false
+	_formation_drag_angle_delta = 0.0
 	_formation_drag_squadrons.clear()
 	_formation_drag_start_positions.clear()
 	_formation_drag_start_facings.clear()
@@ -2615,6 +2972,7 @@ func commit_formation_drag(queue_waypoint: bool = false) -> bool:
 		return false
 
 	var delta_world: Vector2 = _formation_drag_current_world - _formation_drag_origin_world
+	var angle_delta: float = _formation_drag_angle_delta
 	var active_members: Array[SquadronAnchor] = []
 	for sq: SquadronAnchor in _formation_drag_squadrons:
 		if is_instance_valid(sq):
@@ -2624,18 +2982,18 @@ func commit_formation_drag(queue_waypoint: bool = false) -> bool:
 	var saved_facings: Dictionary = _formation_drag_start_facings.duplicate()
 	cancel_formation_drag()
 
-	if active_members.is_empty() or delta_world.length() < 4.0:
+	if active_members.is_empty() or (delta_world.length() < 4.0 and absf(angle_delta) < 0.02):
 		return false
 
 	if active_members.size() == 1:
 		var sq: SquadronAnchor = active_members[0]
 		var start_p: Vector2 = saved_positions[sq.squadron_id] as Vector2
-		var start_f: float = float(saved_facings[sq.squadron_id])
+		var start_f: float = wrapf(float(saved_facings[sq.squadron_id]) + angle_delta, -PI, PI)
 		var dest: Vector2 = sq.clamp_point_outside_obstacles(start_p + delta_world)
 		CommandBus.issue_move_order(sq.squadron_id, dest, start_f, queue_waypoint)
 		return true
 
-	# Group Pure Translation: preserve exact relative layout & current facing with zero -Y jump.
+	# Exception 3: Alt+Left-Drag (+ optional Ctrl rotation) moves Group cohesively preserving relative layout.
 	var centroid: Vector2 = Vector2.ZERO
 	var heading_sum: Vector2 = Vector2.ZERO
 	var ids: Array[int] = []
@@ -2646,11 +3004,12 @@ func commit_formation_drag(queue_waypoint: bool = false) -> bool:
 		heading_sum += Vector2.RIGHT.rotated(start_f)
 		ids.append(sq.squadron_id)
 	centroid /= float(active_members.size())
-	var group_facing: float = (
+	var base_facing: float = (
 		heading_sum.angle()
 		if heading_sum.length_squared() > 0.01
 		else float(saved_facings[active_members[0].squadron_id])
 	)
+	var group_facing: float = wrapf(base_facing + angle_delta, -PI, PI)
 	CommandBus.issue_group_move_order(ids, centroid + delta_world, group_facing, queue_waypoint, true)
 	return true
 
@@ -2712,6 +3071,51 @@ func get_selected_combat_summary() -> Dictionary:
 	}
 
 
+func handle_wing_right_click_order(world_pos: Vector2) -> bool:
+	if tactical_hud == null or not tactical_hud.is_air_wing_panel_open():
+		return false
+	var sel_wings: Array[StrikeWingUnit] = tactical_hud.get_selected_air_wings()
+	if sel_wings.is_empty():
+		return false
+
+	var hit_target: Node2D = _pick_wing_target_at_world_pos(world_pos)
+	var armed: int = tactical_hud.get_armed_wing_order()
+	if armed == int(StrikeWingUnit.WingOrder.INTERCEPT) or armed == int(StrikeWingUnit.WingOrder.STRIKE):
+		var all_ids: Array[int] = []
+		for w: StrikeWingUnit in sel_wings:
+			all_ids.append(w.get_instance_id())
+		CommandBus.issue_wing_order(all_ids, armed, world_pos, hit_target)
+		tactical_hud.clear_armed_wing_order()
+		return true
+
+	# Default role-based Right-Click dispatch: Fighters -> INTERCEPT, Bombers -> STRIKE (does NOT move Ships).
+	var fighter_ids: Array[int] = []
+	var bomber_ids: Array[int] = []
+	for w: StrikeWingUnit in sel_wings:
+		if w.wing_type == StrikeWingUnit.WingType.FIGHTER:
+			fighter_ids.append(w.get_instance_id())
+		else:
+			bomber_ids.append(w.get_instance_id())
+
+	if not fighter_ids.is_empty():
+		CommandBus.issue_wing_order(fighter_ids, StrikeWingUnit.WingOrder.INTERCEPT, world_pos, hit_target)
+	if not bomber_ids.is_empty():
+		CommandBus.issue_wing_order(bomber_ids, StrikeWingUnit.WingOrder.STRIKE, world_pos, hit_target)
+	return true
+
+
+func _pick_wing_target_at_world_pos(world_pos: Vector2) -> Node2D:
+	# 1. Check airborne StrikeWingUnits first (for Fighter INTERCEPT).
+	for sq: SquadronAnchor in squadrons:
+		if not is_instance_valid(sq) or selected_squadron_ids.has(sq.squadron_id):
+			continue
+		for w: StrikeWingUnit in sq.get_air_wings():
+			if w.visible and w.global_position.distance_to(world_pos) <= 34.0:
+				return w
+	# 2. Check DummyTarget, other Squadrons, and SectorObstacles.
+	return pick_lockable_target_at_world_pos(world_pos, selected_squadron_ids)
+
+
 func handle_right_click_order(
 	start_world: Vector2,
 	end_world: Vector2,
@@ -2736,13 +3140,25 @@ func handle_right_click_order(
 	var target_facing: float = _resolve_order_facing(selected, start_world, end_world, queue_order)
 	if selected.size() == 1:
 		var sq: SquadronAnchor = selected[0]
+		_detach_squadron_from_groups(sq)
 		var dest: Vector2 = sq.clamp_point_outside_obstacles(start_world)
 		CommandBus.issue_move_order(sq.squadron_id, dest, target_facing, queue_order)
 	else:
-		var ids: Array[int] = []
-		for sq: SquadronAnchor in selected:
-			ids.append(sq.squadron_id)
-		CommandBus.issue_group_move_order(ids, start_world, target_facing, queue_order, false)
+		var unified_grp: GroupAnchor = get_active_unified_group_for_selection(selected)
+		if unified_grp != null:
+			# Exception 1: Bound Group with active (GROUP) unified formation moves cohesively.
+			var ids: Array[int] = []
+			for sq: SquadronAnchor in selected:
+				ids.append(sq.squadron_id)
+			CommandBus.issue_group_move_order(ids, start_world, target_facing, queue_order, false)
+		else:
+			# Default Independent Group Move: each Squadron moves at its own speed to its Port/Starboard destination.
+			var destinations: Dictionary = compute_multi_squadron_targets(start_world, target_facing, selected)
+			for sq: SquadronAnchor in selected:
+				if not queue_order:
+					_detach_squadron_from_groups(sq)
+				var dest: Vector2 = destinations[sq.squadron_id] as Vector2
+				CommandBus.issue_move_order(sq.squadron_id, dest, target_facing, queue_order)
 
 	queue_redraw()
 	return "move"
@@ -2932,13 +3348,14 @@ func apply_squadron_roster(
 	squadron_id: int,
 	destroyers: int,
 	cruisers: int,
-	battleships: int
+	battleships: int,
+	carriers: int = 0
 ) -> bool:
 	var sq: SquadronAnchor = get_squadron_by_id(squadron_id)
 	if sq == null:
 		return false
 
-	var roster: Array[ShipData] = _build_roster(destroyers, cruisers, battleships)
+	var roster: Array[ShipData] = _build_roster(destroyers, cruisers, battleships, carriers)
 	for grp: GroupAnchor in group_anchors:
 		if is_instance_valid(grp):
 			grp.detach_squadron(sq)
@@ -2969,6 +3386,7 @@ func set_global_underpass_scale(scale_val: float) -> void:
 	DESTROYER_DATA.underpass_scale = global_underpass_scale
 	CRUISER_DATA.underpass_scale = global_underpass_scale
 	BATTLESHIP_DATA.underpass_scale = global_underpass_scale
+	CARRIER_DATA.underpass_scale = global_underpass_scale
 	for sq: SquadronAnchor in squadrons:
 		if not is_instance_valid(sq):
 			continue
@@ -2997,6 +3415,35 @@ func compute_multi_squadron_targets(
 	return layout["world_targets"]
 
 
+func _on_group_unified_formation_ordered(
+	squadron_ids: Array[int],
+	formation: CommandBus.FormationType
+) -> void:
+	var members: Array[SquadronAnchor] = []
+	for sq_id: int in squadron_ids:
+		var sq: SquadronAnchor = get_squadron_by_id(sq_id)
+		if sq != null and not sq.is_command_locked():
+			members.append(sq)
+	if members.size() < 2:
+		return
+
+	var target_grp: GroupAnchor = null
+	for grp: GroupAnchor in group_anchors:
+		if is_instance_valid(grp) and grp.matches_members(members):
+			target_grp = grp
+			break
+	if target_grp == null:
+		for sq: SquadronAnchor in members:
+			_detach_squadron_from_groups(sq)
+		target_grp = GroupAnchor.new()
+		target_grp.name = "GroupAnchor_%d" % (group_anchors.size() + 1)
+		add_child(target_grp)
+		group_anchors.append(target_grp)
+
+	target_grp.start_unified_formation(members, formation)
+	queue_redraw()
+
+
 func _on_group_move_ordered(
 	squadron_ids: Array[int],
 	target_pos: Vector2,
@@ -3023,6 +3470,13 @@ func _on_group_move_ordered(
 				grp.enqueue_group_waypoint(target_pos, target_facing, multi_squadron_padding, preserve_layout)
 				queue_redraw()
 				return
+
+	# Reuse existing unified (GROUP) GroupAnchor directly so unified mega-formation persists across moves!
+	for grp: GroupAnchor in group_anchors:
+		if is_instance_valid(grp) and grp.is_unified_formation and grp.matches_members(members):
+			grp.start_group_move(members, target_pos, target_facing, multi_squadron_padding, preserve_layout)
+			queue_redraw()
+			return
 
 	for grp: GroupAnchor in group_anchors:
 		if is_instance_valid(grp):
@@ -3064,8 +3518,15 @@ func _keycode_to_slot_number(code: int) -> int:
 	return -1
 
 
-func _build_roster(destroyers: int, cruisers: int, battleships: int) -> Array[ShipData]:
+func _build_roster(
+	destroyers: int,
+	cruisers: int,
+	battleships: int,
+	carriers: int = 0
+) -> Array[ShipData]:
 	var roster: Array[ShipData] = []
+	for _cv: int in range(maxi(carriers, 0)):
+		roster.append(CARRIER_DATA)
 	for _b: int in range(maxi(battleships, 0)):
 		roster.append(BATTLESHIP_DATA)
 	for _c: int in range(maxi(cruisers, 0)):
@@ -3142,6 +3603,14 @@ func _commit_left_select(screen_pos: Vector2, shift_held: bool) -> void:
 	_box_current_world = get_global_mouse_position()
 
 	if _box_start_screen.distance_to(screen_pos) < 8.0:
+		var hit_wing: StrikeWingUnit = pick_air_wing_at_world_pos(_box_current_world)
+		if hit_wing != null:
+			select_squadron_by_click(hit_wing.owner_squadron_id, false)
+			if tactical_hud != null:
+				tactical_hud.open_air_wing_panel()
+				tactical_hud.click_wing_card(hit_wing.get_instance_id(), shift_held)
+			queue_redraw()
+			return
 		var hit_id: int = pick_squadron_at_world_pos(_box_current_world)
 		select_squadron_by_click(hit_id, shift_held)
 	else:
@@ -3149,6 +3618,22 @@ func _commit_left_select(screen_pos: Vector2, shift_held: bool) -> void:
 		select_squadrons_in_world_rect(world_rect, shift_held)
 
 	queue_redraw()
+
+
+func pick_air_wing_at_world_pos(world_pos: Vector2) -> StrikeWingUnit:
+	var best_wing: StrikeWingUnit = null
+	var best_dist: float = 28.0
+	for sq: SquadronAnchor in squadrons:
+		if not is_instance_valid(sq):
+			continue
+		for w: StrikeWingUnit in sq.get_air_wings():
+			if not w.visible:
+				continue
+			var d: float = w.global_position.distance_to(world_pos)
+			if d <= best_dist:
+				best_dist = d
+				best_wing = w
+	return best_wing
 
 
 func _begin_order_drag() -> void:
@@ -3410,18 +3895,29 @@ func _draw_group_waypoint_chain(grp: GroupAnchor, col: Color, font: Font) -> voi
 
 func _draw_formation_drag_preview() -> void:
 	var delta_world: Vector2 = _formation_drag_current_world - _formation_drag_origin_world
+	var angle_delta: float = _formation_drag_angle_delta
 	var cyan_solid: Color = Color(0.15, 0.96, 0.85, 0.92)
 	var ghost_fill: Color = Color(0.10, 0.92, 0.82, 0.18)
 	var ghost_line: Color = Color(0.15, 0.96, 0.88, 0.68)
 	var fs_fill: Color = Color(1.0, 0.80, 0.14, 0.24)
 	var fs_line: Color = Color(1.0, 0.86, 0.22, 0.92)
 
+	var centroid: Vector2 = Vector2.ZERO
+	var valid_n: int = 0
+	for sq: SquadronAnchor in _formation_drag_squadrons:
+		if is_instance_valid(sq) and _formation_drag_start_positions.has(sq.squadron_id):
+			centroid += _formation_drag_start_positions[sq.squadron_id] as Vector2
+			valid_n += 1
+	if valid_n > 0:
+		centroid /= float(valid_n)
+
 	for sq: SquadronAnchor in _formation_drag_squadrons:
 		if not is_instance_valid(sq) or not _formation_drag_start_positions.has(sq.squadron_id):
 			continue
 		var start_p: Vector2 = _formation_drag_start_positions[sq.squadron_id] as Vector2
-		var start_f: float = float(_formation_drag_start_facings[sq.squadron_id])
-		var dest_world: Vector2 = sq.clamp_point_outside_obstacles(start_p + delta_world)
+		var rel: Vector2 = (start_p - centroid).rotated(angle_delta)
+		var start_f: float = wrapf(float(_formation_drag_start_facings[sq.squadron_id]) + angle_delta, -PI, PI)
+		var dest_world: Vector2 = sq.clamp_point_outside_obstacles(centroid + rel + delta_world)
 		var start_local: Vector2 = to_local(start_p)
 		var dest_local: Vector2 = to_local(dest_world)
 		_draw_dashed_segment(start_local, dest_local, cyan_solid, 1.8, 10.0, 6.0)
@@ -3599,6 +4095,10 @@ func _ready() -> void:
 	_target_position = global_position
 	_target_zoom = clampf(zoom.x, min_zoom, max_zoom)
 	zoom = Vector2(_target_zoom, _target_zoom)
+
+
+func focus_world_position(world_pos: Vector2) -> void:
+	_target_position = world_pos
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -4110,6 +4610,7 @@ func open_popup(reset_to_single_squadron: bool = true) -> void:
 
 	if _tactical_hud != null:
 		_tactical_hud.close_all_submenus()
+		_tactical_hud.close_air_wing_panel()
 
 	SimulationClock.set_time_scale(SimulationClock.SPEED_PAUSE)
 	_is_open = true
@@ -4645,6 +5146,8 @@ static var REBINDABLE_ACTIONS: Array[Dictionary] = [
 	{"action": "tactical_overlay_hold", "label": "Tactical Overlay"},
 	{"action": "toggle_pause", "label": "Pause / Resume"},
 	{"action": "stop_selected", "label": "Stop Selected"},
+	{"action": "focus_selected", "label": "Focus Camera on Selected"},
+	{"action": "toggle_lock_facing", "label": "Toggle Lock Facing"},
 	{"action": "formation_rank_inc", "label": "Increase Ranks"},
 	{"action": "formation_rank_dec", "label": "Decrease Ranks"},
 ]
@@ -4734,6 +5237,7 @@ func open_menu() -> void:
 		SimulationClock.set_time_scale(SimulationClock.SPEED_PAUSE)
 	if _tactical_hud != null:
 		_tactical_hud.close_all_submenus()
+		_tactical_hud.close_air_wing_panel()
 
 	_is_open = true
 	_listening_action = ""
@@ -4923,6 +5427,7 @@ const PROFILE_SPEED_DEADBAND_KMS: float = 1.5
 @onready var rank_inc_button: Button = $RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/RanksBox/RankIncButton
 @onready var wait_button: Button = $RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/WaitButton
 @onready var pass_button: Button = $RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/PassButton
+@onready var air_wings_button: Button = $RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/AirWingsButton
 @onready var time_pause_button: Button = $RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/TimeControlBox/TimePauseButton
 @onready var time_normal_button: Button = $RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/TimeControlBox/TimeNormalButton
 @onready var time_fast_button: Button = $RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/TimeControlBox/TimeFastButton
@@ -4930,6 +5435,15 @@ const PROFILE_SPEED_DEADBAND_KMS: float = 1.5
 
 @onready var submenu_panel: PanelContainer = $RootControl/SubMenuPanel
 @onready var submenu_row: HBoxContainer = $RootControl/SubMenuPanel/SubMenuMargin/SubMenuRow
+
+@onready var air_wing_panel: PanelContainer = $RootControl/AirWingPanel
+@onready var all_wings_button: Button = $RootControl/AirWingPanel/AirWingMargin/AirWingHBox/AllWingsButton
+@onready var wing_cards_row: HBoxContainer = $RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingCardsScroll/WingCardsRow
+@onready var wing_cap_button: Button = $RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow/WingCapButton
+@onready var wing_intercept_button: Button = $RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow/WingInterceptButton
+@onready var wing_strike_button: Button = $RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow/WingStrikeButton
+@onready var wing_recall_button: Button = $RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow/WingRecallButton
+@onready var wing_close_button: Button = $RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow/WingCloseButton
 
 @onready var arrow_pad_panel: PanelContainer = $RootControl/ArrowPadPanel
 @onready var rot_port_button: Button = $RootControl/ArrowPadPanel/ArrowMargin/ArrowGrid/RotPortButton
@@ -4949,9 +5463,15 @@ const PROFILE_SPEED_DEADBAND_KMS: float = 1.5
 @onready var unit_profile_panel: PanelContainer = $RootControl/UnitProfilePanel
 @onready var profile_header_label: Label = $RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox/ProfileHeaderLabel
 @onready var profile_speed_label: Label = $RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox/ProfileSpeedLabel
+@onready var profile_max_cap_label: Label = $RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox/ProfileMaxCapLabel
 @onready var profile_roster_label: Label = $RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox/ProfileRosterLabel
 ## Reserved invisible placeholder for future M2 combat metrics (Heat, Weapons, Evasion).
 @onready var future_combat_metrics_container: VBoxContainer = $RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox/FutureCombatMetricsContainer
+
+@onready var minimap_container: PanelContainer = $RootControl/MinimapContainer
+@onready var tactical_minimap: TacticalMinimap = $RootControl/MinimapContainer/TacticalMinimap
+@onready var minimap_magnify_button: Button = $RootControl/MinimapContainer/TacticalMinimap/MinimapMagnifyButton
+@onready var sandbox_config_anchor: MarginContainer = $RootControl/SandboxConfigAnchor
 
 @onready var config_toggle_button: Button = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigToggleButton
 @onready var config_panel: PanelContainer = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel
@@ -4976,6 +5496,9 @@ const PROFILE_SPEED_DEADBAND_KMS: float = 1.5
 @onready var bb_dec_btn: Button = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/BattleshipRow/BbDecBtn
 @onready var battleship_spin: SpinBox = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/BattleshipRow/BattleshipSpin
 @onready var bb_inc_btn: Button = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/BattleshipRow/BbIncBtn
+@onready var cv_dec_btn: Button = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow/CvDecBtn
+@onready var carrier_spin: SpinBox = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow/CarrierSpin
+@onready var cv_inc_btn: Button = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow/CvIncBtn
 @onready var apply_roster_button: Button = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/ApplyRosterButton
 
 @onready var underpass_scale_slider: HSlider = $RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/UnderpassScaleRow/UnderpassScaleSlider
@@ -4987,6 +5510,10 @@ const PROFILE_SPEED_DEADBAND_KMS: float = 1.5
 var _sector: BattleSector = null
 var _card_buttons: Dictionary = {}
 var _open_submenu_id: String = ""
+var _air_wing_panel_open: bool = false
+var _selected_wing_ids: Array[int] = []
+var _armed_wing_order: int = -1
+var _wing_card_buttons: Dictionary = {}
 
 var _style_card_normal: StyleBoxFlat = null
 var _style_card_selected: StyleBoxFlat = null
@@ -4998,6 +5525,7 @@ var _profile_speed_timer: float = 0.0
 var _smoothed_profile_speed_kms: float = 0.0
 var _displayed_profile_speed_kms: float = 0.0
 var _profile_speed_initialized: bool = false
+var _minimap_magnified: bool = false
 
 
 func _ready() -> void:
@@ -5009,8 +5537,10 @@ func _ready() -> void:
 	speed_panel.scale = Vector2(0.85, 0.85)
 	unit_profile_panel.scale = Vector2(0.85, 0.85)
 	submenu_panel.scale = Vector2(0.85, 0.85)
+	air_wing_panel.scale = Vector2(0.85, 0.85)
 
 	submenu_panel.visible = false
+	air_wing_panel.visible = false
 	config_panel.visible = false
 	config_toggle_button.text = "Config [v]"
 
@@ -5019,6 +5549,7 @@ func _ready() -> void:
 	speed_panel.resized.connect(_update_nav_pivots)
 	unit_profile_panel.resized.connect(_update_nav_pivots)
 	submenu_panel.resized.connect(_update_nav_pivots)
+	air_wing_panel.resized.connect(_update_nav_pivots)
 
 	stop_button.pressed.connect(click_stop)
 	formation_button.pressed.connect(func() -> void: toggle_submenu("formation", formation_button))
@@ -5029,6 +5560,13 @@ func _ready() -> void:
 	rank_inc_button.pressed.connect(click_rank_inc)
 	wait_button.pressed.connect(click_wait_toggle)
 	pass_button.pressed.connect(click_pass_through_toggle)
+	air_wings_button.pressed.connect(toggle_air_wing_panel)
+	all_wings_button.pressed.connect(select_all_air_wings)
+	wing_cap_button.pressed.connect(click_wing_order_cap)
+	wing_intercept_button.pressed.connect(click_wing_order_intercept)
+	wing_strike_button.pressed.connect(click_wing_order_strike)
+	wing_recall_button.pressed.connect(click_wing_order_recall)
+	wing_close_button.pressed.connect(close_air_wing_panel)
 	time_pause_button.pressed.connect(click_time_pause)
 	time_normal_button.pressed.connect(click_time_normal)
 	time_fast_button.pressed.connect(click_time_fast)
@@ -5046,6 +5584,8 @@ func _ready() -> void:
 	speed_dec_button.pressed.connect(click_speed_dec)
 	speed_inc_button.pressed.connect(click_speed_inc)
 	lock_facing_button.pressed.connect(click_lock_facing_toggle)
+	minimap_magnify_button.pressed.connect(toggle_minimap_magnify)
+	_apply_minimap_and_config_layout()
 
 	config_toggle_button.pressed.connect(_on_config_toggle_pressed)
 	fleet_setup_popup_button.pressed.connect(_on_fleet_setup_popup_pressed)
@@ -5065,6 +5605,8 @@ func _ready() -> void:
 	ca_inc_btn.pressed.connect(func() -> void: cruiser_spin.value = minf(20.0, cruiser_spin.value + 1.0))
 	bb_dec_btn.pressed.connect(func() -> void: battleship_spin.value = maxf(0.0, battleship_spin.value - 1.0))
 	bb_inc_btn.pressed.connect(func() -> void: battleship_spin.value = minf(15.0, battleship_spin.value + 1.0))
+	cv_dec_btn.pressed.connect(func() -> void: carrier_spin.value = maxf(0.0, carrier_spin.value - 1.0))
+	cv_inc_btn.pressed.connect(func() -> void: carrier_spin.value = minf(6.0, carrier_spin.value + 1.0))
 
 	apply_roster_button.pressed.connect(_on_apply_roster_pressed)
 	underpass_scale_slider.value_changed.connect(_on_underpass_scale_changed)
@@ -5102,12 +5644,40 @@ func setup(sector: BattleSector) -> void:
 	_connect_squadron_signals()
 	_rebuild_unit_cards()
 	_rebuild_config_dropdown()
+	if tactical_minimap != null:
+		tactical_minimap.setup(_sector, self)
 	refresh_all()
+
+
+func is_minimap_magnified() -> bool:
+	return _minimap_magnified
+
+
+func toggle_minimap_magnify() -> void:
+	_minimap_magnified = not _minimap_magnified
+	_apply_minimap_and_config_layout()
+
+
+func _apply_minimap_and_config_layout() -> void:
+	var dim: float = TacticalMinimap.MAGNIFIED_SIZE if _minimap_magnified else TacticalMinimap.BASE_SIZE
+	if minimap_container != null:
+		minimap_container.offset_right = -12.0
+		minimap_container.offset_left = -12.0 - dim
+		minimap_container.offset_top = 12.0
+		minimap_container.offset_bottom = 12.0 + dim
+	if minimap_magnify_button != null:
+		minimap_magnify_button.text = "1.0x" if _minimap_magnified else "1.5x"
+	if sandbox_config_anchor != null:
+		# Keep Config [v] cleanly to the left of TacticalMinimap with zero overlap at 1.0x or 1.5x.
+		var right_edge: float = -(dim + 26.0)
+		sandbox_config_anchor.offset_right = right_edge
+		sandbox_config_anchor.offset_left = right_edge - 318.0
 
 
 func refresh_all() -> void:
 	_refresh_unit_cards()
 	_refresh_order_controls()
+	_refresh_air_wing_controls()
 	_refresh_speed_panel()
 	_refresh_time_controls()
 	_refresh_unit_profile_panel(0.0, true)
@@ -5119,12 +5689,67 @@ func get_open_submenu_id() -> String:
 	return _open_submenu_id
 
 
+func is_air_wing_panel_open() -> bool:
+	return _air_wing_panel_open
+
+
+func get_armed_wing_order() -> int:
+	return _armed_wing_order
+
+
+func clear_armed_wing_order() -> void:
+	_armed_wing_order = -1
+	_refresh_wing_order_buttons()
+
+
 func close_all_submenus() -> void:
 	_open_submenu_id = ""
 	if submenu_panel != null:
 		submenu_panel.visible = false
+	_sync_arrow_pad_visibility()
+
+
+func close_air_wing_panel() -> void:
+	_air_wing_panel_open = false
+	_armed_wing_order = -1
+	if air_wing_panel != null:
+		air_wing_panel.visible = false
+	_sync_wing_selection_visuals(false)
+	_refresh_air_wing_button_state()
+	_sync_arrow_pad_visibility()
+
+
+func open_air_wing_panel() -> void:
+	var wings: Array[StrikeWingUnit] = get_available_air_wings_for_selection()
+	if wings.is_empty():
+		close_air_wing_panel()
+		return
+	close_all_submenus()
+	if _sector != null:
+		_sector.end_arrow_pad_hold(false)
+	_air_wing_panel_open = true
+	_armed_wing_order = -1
+	if air_wing_panel != null:
+		air_wing_panel.visible = true
+	_prune_or_default_selected_wings(wings)
+	_rebuild_wing_cards(wings)
+	_sync_wing_selection_visuals(true)
+	_refresh_air_wing_button_state()
+	_refresh_wing_order_buttons()
+	_sync_arrow_pad_visibility()
+	call_deferred("_update_nav_pivots")
+
+
+func toggle_air_wing_panel() -> void:
+	if _air_wing_panel_open:
+		close_air_wing_panel()
+	else:
+		open_air_wing_panel()
+
+
+func _sync_arrow_pad_visibility() -> void:
 	if arrow_pad_panel != null:
-		arrow_pad_panel.visible = true
+		arrow_pad_panel.visible = _open_submenu_id.is_empty() and not _air_wing_panel_open
 
 
 func toggle_submenu(menu_id: String, anchor_btn: Button) -> void:
@@ -5132,14 +5757,15 @@ func toggle_submenu(menu_id: String, anchor_btn: Button) -> void:
 		close_all_submenus()
 		return
 
+	if _air_wing_panel_open:
+		close_air_wing_panel()
 	close_all_submenus()
 	if _sector != null:
 		_sector.end_arrow_pad_hold(false)
 	_open_submenu_id = menu_id
 	_populate_submenu(menu_id)
 	submenu_panel.visible = true
-	if arrow_pad_panel != null:
-		arrow_pad_panel.visible = false
+	_sync_arrow_pad_visibility()
 	_position_submenu_above(anchor_btn)
 	call_deferred("_position_submenu_above", anchor_btn)
 
@@ -5199,7 +5825,12 @@ func click_wait_toggle() -> void:
 	var selected: Array[SquadronAnchor] = _sector.get_selected_squadrons()
 	if selected.is_empty():
 		return
-	var next_wait: bool = not selected[0].wait_for_stragglers
+	var any_waiting: bool = false
+	for sq: SquadronAnchor in selected:
+		if sq.wait_for_stragglers:
+			any_waiting = true
+			break
+	var next_wait: bool = not any_waiting
 	for sq: SquadronAnchor in selected:
 		CommandBus.issue_wait_toggle_order(sq.squadron_id, next_wait)
 
@@ -5317,10 +5948,26 @@ func _populate_submenu(menu_id: String) -> void:
 
 	match menu_id:
 		"formation":
-			_add_submenu_option("Line", "Horizontal Line Abreast", func() -> void: _issue_formation(CommandBus.FormationType.LINE))
-			_add_submenu_option("Column", "Vertical Depth Column", func() -> void: _issue_formation(CommandBus.FormationType.COLUMN))
-			_add_submenu_option("Wedge", "Spearhead Wedge", func() -> void: _issue_formation(CommandBus.FormationType.WEDGE))
+			_add_submenu_option("Line", "Horizontal Line Abreast (per Squadron)", func() -> void: _issue_formation(CommandBus.FormationType.LINE))
+			_add_submenu_option("Column", "Vertical Depth Column (per Squadron)", func() -> void: _issue_formation(CommandBus.FormationType.COLUMN))
+			_add_submenu_option("Wedge", "Spearhead Wedge (per Squadron)", func() -> void: _issue_formation(CommandBus.FormationType.WEDGE))
 			_add_submenu_option("Dispersed", "Organic Scatter (min >= 1.35x avoidance_radius; disables Ranks)", func() -> void: _issue_formation(CommandBus.FormationType.DISPERSED))
+			if _sector != null and _sector.is_selection_bound_group():
+				var sep: VSeparator = VSeparator.new()
+				sep.mouse_filter = Control.MOUSE_FILTER_STOP
+				submenu_row.add_child(sep)
+				_add_submenu_option("Line (GROUP)", "Unified Mega-Line pooling all Ships across this bound Group", func() -> void: _issue_group_unified_formation(CommandBus.FormationType.LINE))
+				_add_submenu_option("Column (GROUP)", "Unified Mega-Column pooling all Ships across this bound Group", func() -> void: _issue_group_unified_formation(CommandBus.FormationType.COLUMN))
+				_add_submenu_option("Wedge (GROUP)", "Unified Mega-Wedge pooling all Ships across this bound Group", func() -> void: _issue_group_unified_formation(CommandBus.FormationType.WEDGE))
+				_add_submenu_option("Dispersed (GROUP)", "Unified Mega-Dispersed pooling all Ships across this bound Group", func() -> void: _issue_group_unified_formation(CommandBus.FormationType.DISPERSED))
+			elif _sector != null and _sector.selected_squadron_ids.size() >= 2:
+				var hint_btn: Button = Button.new()
+				hint_btn.text = "Bind Ctrl+1..0\nfor (GROUP)"
+				hint_btn.tooltip_text = "Bind this Group with Ctrl+1..0 to unlock unified (GROUP) mega-formations"
+				hint_btn.disabled = true
+				hint_btn.focus_mode = Control.FOCUS_NONE
+				hint_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+				submenu_row.add_child(hint_btn)
 		"interval":
 			_add_submenu_option("Close", "1.0x Tight Spacing", func() -> void: _issue_interval(CommandBus.IntervalType.CLOSE))
 			_add_submenu_option("Compact", "1.3x Compact Spacing", func() -> void: _issue_interval(CommandBus.IntervalType.COMPACT))
@@ -5374,7 +6021,14 @@ func _issue_formation(f: CommandBus.FormationType) -> void:
 	if _sector == null:
 		return
 	for sq: SquadronAnchor in _sector.get_selected_squadrons():
+		_sector.break_unified_group_for_squadron(sq)
 		CommandBus.issue_formation_order(sq.squadron_id, f)
+
+
+func _issue_group_unified_formation(f: CommandBus.FormationType) -> void:
+	if _sector == null or not _sector.is_selection_bound_group():
+		return
+	CommandBus.issue_group_unified_formation_order(_sector.selected_squadron_ids.duplicate(), f)
 
 
 func _issue_interval(i: CommandBus.IntervalType) -> void:
@@ -5406,6 +6060,8 @@ func _connect_squadron_signals() -> void:
 			sq.roster_changed.connect(_on_squadron_updated)
 		if not sq.state_changed.is_connected(_on_squadron_updated):
 			sq.state_changed.connect(_on_squadron_updated)
+		if not sq.wings_changed.is_connected(_on_squadron_wings_updated):
+			sq.wings_changed.connect(_on_squadron_wings_updated)
 
 
 func _rebuild_unit_cards() -> void:
@@ -5516,16 +6172,28 @@ func _refresh_order_controls() -> void:
 	rank_inc_button.disabled = dispersed_active
 	rank_label.text = "RANKS\n--" if dispersed_active else "RANKS\nR%d" % primary.rank_count
 
-	if primary.wait_for_stragglers:
+	var wait_on_count: int = 0
+	for sq: SquadronAnchor in selected:
+		if sq.wait_for_stragglers:
+			wait_on_count += 1
+
+	if wait_on_count == selected.size():
 		wait_button.text = "WAIT ON"
 		wait_button.tooltip_text = "Wait for Stragglers: ON (25% floor, Flagship never ignored)"
 		wait_button.add_theme_stylebox_override("normal", _style_active_cyan)
 		wait_button.add_theme_stylebox_override("hover", _style_active_cyan)
 		wait_button.add_theme_stylebox_override("pressed", _style_active_cyan)
 		wait_button.add_theme_color_override("font_color", Color(0.80, 0.98, 1.0, 1.0))
-	else:
+	elif wait_on_count == 0:
 		wait_button.text = "NO WAIT"
-		wait_button.tooltip_text = "Wait for Stragglers: OFF (Squadron ignores stragglers)"
+		wait_button.tooltip_text = "Wait for Stragglers: OFF (Squadron/Group ignores stragglers)"
+		wait_button.add_theme_stylebox_override("normal", _style_muted_amber)
+		wait_button.add_theme_stylebox_override("hover", _style_muted_amber)
+		wait_button.add_theme_stylebox_override("pressed", _style_muted_amber)
+		wait_button.add_theme_color_override("font_color", Color(1.0, 0.80, 0.35, 1.0))
+	else:
+		wait_button.text = "WAIT MIX"
+		wait_button.tooltip_text = "Mixed Wait-for-Stragglers state across Group (click to set ALL OFF)"
 		wait_button.add_theme_stylebox_override("normal", _style_muted_amber)
 		wait_button.add_theme_stylebox_override("hover", _style_muted_amber)
 		wait_button.add_theme_stylebox_override("pressed", _style_muted_amber)
@@ -5667,9 +6335,13 @@ func _refresh_unit_profile_panel(delta: float = 0.0, force_speed_sync: bool = fa
 	profile_header_label.text = str(summary["header"])
 	profile_header_label.add_theme_color_override("font_color", Color(0.32, 0.94, 1.0, 1.0))
 	update_profile_speed_readout(float(summary["avg_speed"]), delta, force_speed_sync)
+	if profile_max_cap_label != null:
+		var max_cap_kms: float = TacticalUnits.px_per_sec_to_km_per_sec(float(summary["effective_max_speed"]))
+		profile_max_cap_label.text = "MAX CAP: %.1f km/s" % max_cap_kms
+		profile_max_cap_label.add_theme_color_override("font_color", Color(0.72, 0.88, 0.96, 1.0))
 
 	var counts: Dictionary = summary["ship_counts"]
-	var ordered_classes: Array[String] = ["Battleship", "Cruiser", "Destroyer"]
+	var ordered_classes: Array[String] = ["Carrier", "Battleship", "Cruiser", "Destroyer"]
 	var lines: Array[String] = []
 	for cls_name: String in ordered_classes:
 		if counts.has(cls_name) and int(counts[cls_name]) > 0:
@@ -5734,18 +6406,24 @@ func _sync_roster_spinboxes_for_selected_option() -> void:
 	destroyer_spin.set_value_no_signal(counts.x)
 	cruiser_spin.set_value_no_signal(counts.y)
 	battleship_spin.set_value_no_signal(counts.z)
+	if carrier_spin != null:
+		carrier_spin.set_value_no_signal(sq.get_carrier_count())
 
 
-func _apply_template(d_count: int, c_count: int, b_count: int) -> void:
+func _apply_template(d_count: int, c_count: int, b_count: int, cv_count: int = 0) -> void:
 	destroyer_spin.set_value_no_signal(d_count)
 	cruiser_spin.set_value_no_signal(c_count)
 	battleship_spin.set_value_no_signal(b_count)
+	if carrier_spin != null:
+		carrier_spin.set_value_no_signal(cv_count)
 	_on_apply_roster_pressed()
 
 
 func _update_nav_pivots() -> void:
 	if nav_bar_panel != null:
 		nav_bar_panel.pivot_offset = Vector2(nav_bar_panel.size.x * 0.5, nav_bar_panel.size.y)
+	if air_wing_panel != null:
+		air_wing_panel.pivot_offset = Vector2(air_wing_panel.size.x * 0.5, air_wing_panel.size.y)
 	if arrow_pad_panel != null:
 		arrow_pad_panel.pivot_offset = Vector2(arrow_pad_panel.size.x * 0.5, arrow_pad_panel.size.y)
 	if speed_panel != null:
@@ -5778,6 +6456,256 @@ func _on_hotkeys_changed() -> void:
 func _on_squadron_updated(_squadron_id: int) -> void:
 	refresh_all()
 	_sync_roster_spinboxes_for_selected_option()
+
+
+func _on_squadron_wings_updated(_squadron_id: int) -> void:
+	_refresh_air_wing_controls()
+
+
+func get_available_air_wings_for_selection() -> Array[StrikeWingUnit]:
+	var wings: Array[StrikeWingUnit] = []
+	if _sector == null:
+		return wings
+	for sq: SquadronAnchor in _sector.get_selected_squadrons():
+		for w: StrikeWingUnit in sq.get_air_wings():
+			wings.append(w)
+	return wings
+
+
+func get_selected_air_wings() -> Array[StrikeWingUnit]:
+	var available: Array[StrikeWingUnit] = get_available_air_wings_for_selection()
+	var selected: Array[StrikeWingUnit] = []
+	for w: StrikeWingUnit in available:
+		if _selected_wing_ids.has(w.get_instance_id()):
+			selected.append(w)
+	return selected
+
+
+func select_all_air_wings() -> void:
+	var wings: Array[StrikeWingUnit] = get_available_air_wings_for_selection()
+	_selected_wing_ids.clear()
+	for w: StrikeWingUnit in wings:
+		_selected_wing_ids.append(w.get_instance_id())
+	_refresh_wing_card_styles(wings)
+	_sync_wing_selection_visuals(_air_wing_panel_open)
+	_refresh_wing_order_buttons()
+
+
+func click_wing_card(wing_instance_id: int, shift_held: bool = false) -> void:
+	if shift_held:
+		if _selected_wing_ids.has(wing_instance_id):
+			_selected_wing_ids.erase(wing_instance_id)
+		else:
+			_selected_wing_ids.append(wing_instance_id)
+	else:
+		_selected_wing_ids = [wing_instance_id]
+	var wings: Array[StrikeWingUnit] = get_available_air_wings_for_selection()
+	_refresh_wing_card_styles(wings)
+	_sync_wing_selection_visuals(_air_wing_panel_open)
+	_refresh_wing_order_buttons()
+
+
+func click_wing_order_cap() -> void:
+	_armed_wing_order = -1
+	var sel: Array[StrikeWingUnit] = get_selected_air_wings()
+	if sel.is_empty():
+		return
+	var ids: Array[int] = _wing_ids_from_list(sel)
+	CommandBus.issue_wing_order(ids, StrikeWingUnit.WingOrder.CAP, Vector2.ZERO, null)
+	_refresh_air_wing_controls()
+
+
+func click_wing_order_intercept() -> void:
+	var sel: Array[StrikeWingUnit] = get_selected_air_wings()
+	if sel.is_empty():
+		return
+	var lock_tgt: Node2D = _find_selection_lock_target()
+	if lock_tgt != null:
+		_armed_wing_order = -1
+		CommandBus.issue_wing_order(_wing_ids_from_list(sel), StrikeWingUnit.WingOrder.INTERCEPT, lock_tgt.global_position, lock_tgt)
+	else:
+		_armed_wing_order = (
+			-1
+			if _armed_wing_order == int(StrikeWingUnit.WingOrder.INTERCEPT)
+			else int(StrikeWingUnit.WingOrder.INTERCEPT)
+		)
+	_refresh_air_wing_controls()
+
+
+func click_wing_order_strike() -> void:
+	var sel: Array[StrikeWingUnit] = get_selected_air_wings()
+	if sel.is_empty():
+		return
+	var lock_tgt: Node2D = _find_selection_lock_target()
+	if lock_tgt != null:
+		_armed_wing_order = -1
+		CommandBus.issue_wing_order(_wing_ids_from_list(sel), StrikeWingUnit.WingOrder.STRIKE, lock_tgt.global_position, lock_tgt)
+	else:
+		_armed_wing_order = (
+			-1
+			if _armed_wing_order == int(StrikeWingUnit.WingOrder.STRIKE)
+			else int(StrikeWingUnit.WingOrder.STRIKE)
+		)
+	_refresh_air_wing_controls()
+
+
+func click_wing_order_recall() -> void:
+	_armed_wing_order = -1
+	var sel: Array[StrikeWingUnit] = get_selected_air_wings()
+	if sel.is_empty():
+		return
+	CommandBus.issue_wing_order(_wing_ids_from_list(sel), StrikeWingUnit.WingOrder.RECALL, Vector2.ZERO, null)
+	_refresh_air_wing_controls()
+
+
+func _find_selection_lock_target() -> Node2D:
+	if _sector == null:
+		return null
+	for sq: SquadronAnchor in _sector.get_selected_squadrons():
+		if sq.lock_facing and sq.lock_target != null and is_instance_valid(sq.lock_target):
+			return sq.lock_target
+	return null
+
+
+func _wing_ids_from_list(wings: Array[StrikeWingUnit]) -> Array[int]:
+	var ids: Array[int] = []
+	for w: StrikeWingUnit in wings:
+		if is_instance_valid(w):
+			ids.append(w.get_instance_id())
+	return ids
+
+
+func _prune_or_default_selected_wings(available: Array[StrikeWingUnit]) -> void:
+	var avail_ids: Dictionary = {}
+	for w: StrikeWingUnit in available:
+		avail_ids[w.get_instance_id()] = true
+	var kept: Array[int] = []
+	for wid: int in _selected_wing_ids:
+		if avail_ids.has(wid):
+			kept.append(wid)
+	if kept.is_empty():
+		for w: StrikeWingUnit in available:
+			kept.append(w.get_instance_id())
+	_selected_wing_ids = kept
+
+
+func _refresh_air_wing_controls() -> void:
+	if air_wings_button == null:
+		return
+	var wings: Array[StrikeWingUnit] = get_available_air_wings_for_selection()
+	if wings.is_empty():
+		if _air_wing_panel_open:
+			close_air_wing_panel()
+		_selected_wing_ids.clear()
+		_refresh_air_wing_button_state()
+		return
+
+	_refresh_air_wing_button_state()
+	if _air_wing_panel_open:
+		_prune_or_default_selected_wings(wings)
+		_rebuild_wing_cards(wings)
+		_sync_wing_selection_visuals(true)
+		_refresh_wing_order_buttons()
+
+
+func _refresh_air_wing_button_state() -> void:
+	if air_wings_button == null:
+		return
+	var wings: Array[StrikeWingUnit] = get_available_air_wings_for_selection()
+	var count: int = wings.size()
+	air_wings_button.disabled = (count == 0)
+	air_wings_button.text = "AIR WINGS\n(%d)" % count if count > 0 else "AIR WINGS"
+	if _air_wing_panel_open and count > 0:
+		air_wings_button.add_theme_stylebox_override("normal", _style_active_cyan)
+		air_wings_button.add_theme_stylebox_override("hover", _style_active_cyan)
+		air_wings_button.add_theme_stylebox_override("pressed", _style_active_cyan)
+		air_wings_button.add_theme_color_override("font_color", Color(0.80, 0.98, 1.0, 1.0))
+	else:
+		_clear_dynamic_button_override(air_wings_button)
+
+
+func _rebuild_wing_cards(wings: Array[StrikeWingUnit]) -> void:
+	if wing_cards_row == null:
+		return
+	for child: Node in wing_cards_row.get_children():
+		child.queue_free()
+	_wing_card_buttons.clear()
+
+	for w: StrikeWingUnit in wings:
+		var wid: int = w.get_instance_id()
+		var btn: Button = Button.new()
+		btn.name = "WingCard_%d" % wid
+		btn.custom_minimum_size = Vector2(118.0, 62.0)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.mouse_filter = Control.MOUSE_FILTER_STOP
+		btn.tooltip_text = "Click to select %s (Shift+Click for multi-select)" % w.wing_name
+		btn.text = "%s\n%s | %s" % [w.wing_name, w.get_wing_type_label(), w.get_order_label()]
+		btn.pressed.connect(
+			func() -> void:
+				click_wing_card(wid, Input.is_key_pressed(KEY_SHIFT))
+		)
+		wing_cards_row.add_child(btn)
+		_wing_card_buttons[wid] = btn
+
+	_refresh_wing_card_styles(wings)
+
+
+func _refresh_wing_card_styles(wings: Array[StrikeWingUnit]) -> void:
+	for w: StrikeWingUnit in wings:
+		var wid: int = w.get_instance_id()
+		if not _wing_card_buttons.has(wid):
+			continue
+		var btn: Button = _wing_card_buttons[wid] as Button
+		if btn == null or not is_instance_valid(btn):
+			continue
+		btn.text = "%s\n%s | %s" % [w.wing_name, w.get_wing_type_label(), w.get_order_label()]
+		var is_sel: bool = _selected_wing_ids.has(wid)
+		var st: StyleBoxFlat = _style_card_selected if is_sel else _style_card_normal
+		btn.add_theme_stylebox_override("normal", st)
+		btn.add_theme_stylebox_override("hover", st)
+		btn.add_theme_stylebox_override("pressed", st)
+		var txt_col: Color = (
+			Color(0.88, 0.99, 1.0, 1.0)
+			if is_sel
+			else (Color(0.70, 0.90, 0.98, 1.0) if w.wing_type == StrikeWingUnit.WingType.FIGHTER else Color(0.98, 0.82, 0.45, 1.0))
+		)
+		btn.add_theme_color_override("font_color", txt_col)
+
+
+func _refresh_wing_order_buttons() -> void:
+	if wing_cap_button == null:
+		return
+	var has_sel: bool = not get_selected_air_wings().is_empty()
+	wing_cap_button.disabled = not has_sel
+	wing_intercept_button.disabled = not has_sel
+	wing_strike_button.disabled = not has_sel
+	wing_recall_button.disabled = not has_sel
+
+	if _armed_wing_order == int(StrikeWingUnit.WingOrder.INTERCEPT):
+		wing_intercept_button.add_theme_stylebox_override("normal", _style_muted_amber)
+		wing_intercept_button.add_theme_stylebox_override("hover", _style_muted_amber)
+		wing_intercept_button.add_theme_stylebox_override("pressed", _style_muted_amber)
+		wing_intercept_button.add_theme_color_override("font_color", Color(1.0, 0.84, 0.35, 1.0))
+	else:
+		_clear_dynamic_button_override(wing_intercept_button)
+
+	if _armed_wing_order == int(StrikeWingUnit.WingOrder.STRIKE):
+		wing_strike_button.add_theme_stylebox_override("normal", _style_stop_red)
+		wing_strike_button.add_theme_stylebox_override("hover", _style_stop_red)
+		wing_strike_button.add_theme_stylebox_override("pressed", _style_stop_red)
+		wing_strike_button.add_theme_color_override("font_color", Color(1.0, 0.86, 0.86, 1.0))
+	else:
+		_clear_dynamic_button_override(wing_strike_button)
+
+
+func _sync_wing_selection_visuals(panel_active: bool) -> void:
+	if _sector == null:
+		return
+	for sq: SquadronAnchor in _sector.squadrons:
+		if not is_instance_valid(sq):
+			continue
+		for w: StrikeWingUnit in sq.get_air_wings():
+			w.set_selected(panel_active and _selected_wing_ids.has(w.get_instance_id()))
 
 
 func _on_squadrons_changed() -> void:
@@ -5826,7 +6754,8 @@ func _on_apply_roster_pressed() -> void:
 		sq_id,
 		int(destroyer_spin.value),
 		int(cruiser_spin.value),
-		int(battleship_spin.value)
+		int(battleship_spin.value),
+		int(carrier_spin.value) if carrier_spin != null else 0
 	)
 
 
@@ -5896,6 +6825,232 @@ func _apply_panel_and_button_styles() -> void:
 
 ---
 
+## `scenes/ui/TacticalMinimap.gd`
+
+```gdscript
+class_name TacticalMinimap
+extends Control
+
+## Top-Right Tactical Radar Minimap for Millennial Sin: Battlefleet.
+## - Maps BattleSector.grid_extent (-extent .. +extent) cleanly to minimap space.
+## - Draws CameraRig viewport rect, SectorObstacles, DummyTarget, Friendly Squadrons
+##   (rotated chevron + selection ring + gold Flagship pip), and airborne StrikeWingUnits.
+## - Supports Left-Click/Drag camera panning and Right-Click tactical move/wing orders.
+## - Includes future M2-M4 iconography helpers (Enemy diamond, Convoy hexagon, HQ star).
+
+const BASE_SIZE: float = 220.0
+const MAGNIFIED_SIZE: float = 330.0
+const PAD_PX: float = 6.0
+
+var _sector: BattleSector = null
+var _hud: TacticalHUD = null
+var _is_left_dragging: bool = false
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
+
+
+func setup(sector: BattleSector, hud: TacticalHUD) -> void:
+	_sector = sector
+	_hud = hud
+	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	if visible and _sector != null:
+		queue_redraw()
+
+
+func get_map_extent() -> float:
+	if _sector != null and _sector.grid_extent > 100.0:
+		return _sector.grid_extent
+	return TacticalUnits.TEST_MAP_EXTENT_PX
+
+
+func world_to_minimap(world_pos: Vector2) -> Vector2:
+	var extent: float = get_map_extent()
+	var usable: Vector2 = Vector2(maxf(size.x - PAD_PX * 2.0, 1.0), maxf(size.y - PAD_PX * 2.0, 1.0))
+	var nx: float = clampf((world_pos.x + extent) / (extent * 2.0), 0.0, 1.0)
+	var ny: float = clampf((world_pos.y + extent) / (extent * 2.0), 0.0, 1.0)
+	return Vector2(PAD_PX + nx * usable.x, PAD_PX + ny * usable.y)
+
+
+func minimap_to_world(local_pos: Vector2) -> Vector2:
+	var extent: float = get_map_extent()
+	var usable: Vector2 = Vector2(maxf(size.x - PAD_PX * 2.0, 1.0), maxf(size.y - PAD_PX * 2.0, 1.0))
+	var nx: float = clampf((local_pos.x - PAD_PX) / usable.x, 0.0, 1.0)
+	var ny: float = clampf((local_pos.y - PAD_PX) / usable.y, 0.0, 1.0)
+	return Vector2((nx * 2.0 - 1.0) * extent, (ny * 2.0 - 1.0) * extent)
+
+
+func click_minimap_left(local_pos: Vector2) -> Vector2:
+	var world_pos: Vector2 = minimap_to_world(local_pos)
+	if _sector != null and _sector.camera_rig != null:
+		_sector.camera_rig.focus_world_position(world_pos)
+	queue_redraw()
+	return world_pos
+
+
+func click_minimap_right(local_pos: Vector2, shift_held: bool = false) -> Vector2:
+	var world_pos: Vector2 = minimap_to_world(local_pos)
+	if _sector != null:
+		if _hud != null and _hud.is_air_wing_panel_open() and not _hud.get_selected_air_wings().is_empty():
+			_sector.handle_wing_right_click_order(world_pos)
+		else:
+			_sector.handle_right_click_order(world_pos, world_pos, shift_held)
+	queue_redraw()
+	return world_pos
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _sector == null:
+		return
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_is_left_dragging = true
+				click_minimap_left(mb.position)
+			else:
+				_is_left_dragging = false
+			accept_event()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed:
+				click_minimap_right(mb.position, mb.shift_pressed)
+			accept_event()
+	elif event is InputEventMouseMotion:
+		if _is_left_dragging:
+			var mm: InputEventMouseMotion = event as InputEventMouseMotion
+			click_minimap_left(mm.position)
+			accept_event()
+
+
+func _draw() -> void:
+	# 1. Radar background & tactical grid crosshairs.
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.06, 0.10, 0.94), true)
+	var mid: Vector2 = size * 0.5
+	var grid_col: Color = Color(0.14, 0.24, 0.34, 0.38)
+	draw_line(Vector2(mid.x, PAD_PX), Vector2(mid.x, size.y - PAD_PX), grid_col, 1.0)
+	draw_line(Vector2(PAD_PX, mid.y), Vector2(size.x - PAD_PX, mid.y), grid_col, 1.0)
+	for frac: float in [0.25, 0.75]:
+		var gx: float = PAD_PX + (size.x - PAD_PX * 2.0) * frac
+		var gy: float = PAD_PX + (size.y - PAD_PX * 2.0) * frac
+		draw_line(Vector2(gx, PAD_PX), Vector2(gx, size.y - PAD_PX), Color(0.12, 0.20, 0.28, 0.22), 1.0)
+		draw_line(Vector2(PAD_PX, gy), Vector2(size.x - PAD_PX, gy), Color(0.12, 0.20, 0.28, 0.22), 1.0)
+
+	if _sector == null or not is_instance_valid(_sector) or not _sector.is_inside_tree():
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.24, 0.44, 0.58, 0.85), false, 1.5)
+		return
+
+	# 2. SectorObstacles (muted dark-slate silhouettes).
+	for node: Node in _sector.get_tree().get_nodes_in_group("sector_obstacles"):
+		var obs: SectorObstacle = node as SectorObstacle
+		if obs == null or not is_instance_valid(obs):
+			continue
+		if obs.shape_polygon != null and obs.shape_polygon.polygon.size() >= 3:
+			var mapped: PackedVector2Array = PackedVector2Array()
+			for pt: Vector2 in obs.shape_polygon.polygon:
+				mapped.append(world_to_minimap(obs.to_global(pt)))
+			draw_colored_polygon(mapped, Color(0.24, 0.32, 0.42, 0.72))
+			var outline: PackedVector2Array = PackedVector2Array(mapped)
+			outline.append(mapped[0])
+			draw_polyline(outline, Color(0.45, 0.60, 0.74, 0.80), 1.0, true)
+		else:
+			var c: Vector2 = world_to_minimap(obs.global_position)
+			draw_circle(c, 4.5, Color(0.28, 0.36, 0.46, 0.78))
+
+	# 3. DummyTarget (hollow amber circle).
+	for dt: DummyTarget in _sector.get_dummy_targets():
+		var dt_pos: Vector2 = world_to_minimap(dt.global_position)
+		draw_arc(dt_pos, 4.5, 0.0, TAU, 16, Color(1.0, 0.78, 0.24, 0.94), 1.5, true)
+
+	# 4. Friendly Squadrons (cyan directional chevron, selection ring, gold Flagship pip) & Airborne Wings.
+	for sq: SquadronAnchor in _sector.squadrons:
+		if not is_instance_valid(sq):
+			continue
+		var is_sel: bool = _sector.selected_squadron_ids.has(sq.squadron_id)
+		var sq_pt: Vector2 = world_to_minimap(sq.global_position)
+		var fwd: Vector2 = Vector2.RIGHT.rotated(sq.rotation)
+		var stbd: Vector2 = Vector2(-fwd.y, fwd.x)
+
+		var chev_col: Color = Color(0.16, 0.96, 1.0, 1.0) if is_sel else Color(0.18, 0.74, 0.88, 0.88)
+		var tip: Vector2 = sq_pt + fwd * 6.5
+		var wing_l: Vector2 = sq_pt - fwd * 4.5 - stbd * 4.5
+		var wing_r: Vector2 = sq_pt - fwd * 4.5 + stbd * 4.5
+		draw_colored_polygon(PackedVector2Array([tip, wing_r, sq_pt - fwd * 2.0, wing_l]), chev_col)
+
+		if is_sel:
+			draw_arc(sq_pt, 8.5, 0.0, TAU, 18, Color(0.42, 0.98, 1.0, 0.92), 1.4, true)
+
+		if sq.flagship != null and is_instance_valid(sq.flagship):
+			var fs_pt: Vector2 = world_to_minimap(sq.flagship.global_position)
+			draw_circle(fs_pt, 2.2, Color(1.0, 0.84, 0.20, 0.98))
+
+		# Airborne Wings (fast-moving V-ticks).
+		for w: StrikeWingUnit in sq.get_air_wings():
+			if not w.visible:
+				continue
+			var wp: Vector2 = world_to_minimap(w.global_position)
+			var wf: Vector2 = Vector2.RIGHT.rotated(w.global_rotation)
+			var ws: Vector2 = Vector2(-wf.y, wf.x)
+			var w_col: Color = (
+				Color(0.55, 0.98, 1.0, 0.96)
+				if w.wing_type == StrikeWingUnit.WingType.FIGHTER
+				else Color(1.0, 0.68, 0.24, 0.96)
+			)
+			draw_line(wp + wf * 3.2, wp - wf * 2.4 + ws * 2.6, w_col, 1.3, true)
+			draw_line(wp + wf * 3.2, wp - wf * 2.4 - ws * 2.6, w_col, 1.3, true)
+
+	# 5. Live CameraRig viewport rectangle.
+	if _sector.camera_rig != null and is_instance_valid(_sector.camera_rig):
+		var cam: CameraRig = _sector.camera_rig
+		var vp_size: Vector2 = get_viewport_rect().size
+		if vp_size.x > 10.0 and vp_size.y > 10.0:
+			var safe_zoom: Vector2 = Vector2(maxf(cam.zoom.x, 0.05), maxf(cam.zoom.y, 0.05))
+			var half_world: Vector2 = (vp_size / safe_zoom) * 0.5
+			var tl: Vector2 = world_to_minimap(cam.global_position - half_world)
+			var br: Vector2 = world_to_minimap(cam.global_position + half_world)
+			draw_rect(Rect2(tl, br - tl), Color(0.82, 0.96, 1.0, 0.82), false, 1.3)
+
+	# Outer radar frame.
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.24, 0.44, 0.58, 0.90), false, 1.5)
+
+
+## Future M2-M4 Iconography Helpers (Enemy crimson diamond, Convoy green hexagon, HQ gold star).
+func draw_enemy_icon(world_pos: Vector2, col: Color = Color(0.95, 0.22, 0.24, 0.95)) -> void:
+	var c: Vector2 = world_to_minimap(world_pos)
+	var r: float = 5.0
+	draw_colored_polygon(PackedVector2Array([
+		c + Vector2(0.0, -r),
+		c + Vector2(r, 0.0),
+		c + Vector2(0.0, r),
+		c + Vector2(-r, 0.0),
+	]), col)
+
+
+func draw_convoy_icon(world_pos: Vector2, col: Color = Color(0.30, 0.92, 0.45, 0.95)) -> void:
+	var c: Vector2 = world_to_minimap(world_pos)
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i: int in range(6):
+		var a: float = float(i) * TAU / 6.0
+		pts.append(c + Vector2(cos(a), sin(a)) * 5.0)
+	draw_colored_polygon(pts, col)
+
+
+func draw_hq_icon(world_pos: Vector2, col: Color = Color(1.0, 0.84, 0.20, 0.98)) -> void:
+	var c: Vector2 = world_to_minimap(world_pos)
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i: int in range(10):
+		var a: float = float(i) * TAU / 10.0 - PI * 0.5
+		var rad: float = 6.5 if (i % 2 == 0) else 2.8
+		pts.append(c + Vector2(cos(a), sin(a)) * rad)
+	draw_colored_polygon(pts, col)
+```
+
+---
+
 ## `scenes/units/GroupAnchor.gd`
 
 ```gdscript
@@ -5921,6 +7076,10 @@ var _start_local_offsets: Array[Vector2] = []
 var _target_local_offsets: Array[Vector2] = []
 var _offset_blend: float = 1.0
 
+var is_unified_formation: bool = false
+var unified_formation_type: CommandBus.FormationType = CommandBus.FormationType.LINE
+var _unified_ship_offsets: Dictionary = {} # int ship_instance_id -> Vector2 local offset relative to GroupAnchor
+
 var _is_moving: bool = false
 var _is_wheeling_in_place: bool = false
 var _order_target_pos: Vector2 = Vector2.ZERO
@@ -5940,7 +7099,14 @@ var _path_distance: float = 0.0
 
 
 func is_active() -> bool:
-	return not member_squadrons.is_empty() and (_is_moving or _is_wheeling_in_place or not _waypoint_queue.is_empty())
+	return not member_squadrons.is_empty() and (is_unified_formation or _is_moving or _is_wheeling_in_place or not _waypoint_queue.is_empty())
+
+
+func is_group_waiting_for_stragglers() -> bool:
+	for sq: SquadronAnchor in member_squadrons:
+		if is_instance_valid(sq) and sq.wait_for_stragglers:
+			return true
+	return false
 
 
 func get_queued_waypoints() -> Array[Dictionary]:
@@ -5979,13 +7145,19 @@ func detach_squadron(sq: SquadronAnchor) -> void:
 	var idx: int = member_squadrons.find(sq)
 	if idx == -1:
 		return
+	sq.set_unified_group_slots_active(false)
 	sq.set_group_controlled(false)
 	member_squadrons.remove_at(idx)
 	if idx < _start_local_offsets.size():
 		_start_local_offsets.remove_at(idx)
 	if idx < _target_local_offsets.size():
 		_target_local_offsets.remove_at(idx)
-	if member_squadrons.is_empty():
+	if is_unified_formation:
+		if member_squadrons.size() < 2:
+			clear_group()
+		else:
+			_rebuild_unified_formation_slots()
+	elif member_squadrons.is_empty():
 		_is_moving = false
 		_is_wheeling_in_place = false
 
@@ -5993,16 +7165,312 @@ func detach_squadron(sq: SquadronAnchor) -> void:
 func clear_group() -> void:
 	for sq: SquadronAnchor in member_squadrons:
 		if is_instance_valid(sq):
+			sq.set_unified_group_slots_active(false)
 			sq.set_group_controlled(false)
 	member_squadrons.clear()
 	_start_local_offsets.clear()
 	_target_local_offsets.clear()
+	is_unified_formation = false
+	_unified_ship_offsets.clear()
 	_is_moving = false
 	_is_wheeling_in_place = false
 	_group_speed = 0.0
 	_group_lock_target = null
 	_active_preserve_layout = false
 	_waypoint_queue.clear()
+
+
+## Pools ALL alive Ships across bound member Squadrons into ONE seamless unified mega-formation
+## (Line (GROUP), Column (GROUP), Wedge (GROUP), or Dispersed (GROUP)).
+func start_unified_formation(
+	squadrons_list: Array[SquadronAnchor],
+	formation: CommandBus.FormationType
+) -> void:
+	if squadrons_list.size() < 2:
+		return
+
+	var preserve_members: bool = matches_members(squadrons_list) and is_unified_formation
+	if not preserve_members:
+		clear_group()
+		for sq: SquadronAnchor in squadrons_list:
+			if is_instance_valid(sq):
+				member_squadrons.append(sq)
+
+		var centroid: Vector2 = Vector2.ZERO
+		var heading_sum: Vector2 = Vector2.ZERO
+		for sq: SquadronAnchor in member_squadrons:
+			centroid += sq.global_position
+			heading_sum += Vector2.RIGHT.rotated(sq.rotation)
+		centroid /= float(member_squadrons.size())
+		var avg_facing: float = (
+			heading_sum.angle()
+			if heading_sum.length_squared() > 0.01
+			else member_squadrons[0].rotation
+		)
+		global_position = centroid
+		rotation = wrapf(avg_facing, -PI, PI)
+		_order_target_pos = global_position
+		_order_target_facing = rotation
+		_start_local_offsets.clear()
+		_target_local_offsets.clear()
+		for sq: SquadronAnchor in member_squadrons:
+			var loc: Vector2 = (sq.global_position - global_position).rotated(-rotation)
+			_start_local_offsets.append(loc)
+			_target_local_offsets.append(loc)
+		_offset_blend = 1.0
+
+	is_unified_formation = true
+	unified_formation_type = formation
+	for sq: SquadronAnchor in member_squadrons:
+		sq.set_group_controlled(true)
+		sq.set_unified_group_slots_active(true)
+		sq.current_formation = formation
+		sq.state_changed.emit(sq.squadron_id)
+
+	_rebuild_unified_formation_slots()
+	_drive_unified_members(Vector2.ZERO, 0.0)
+
+
+func _rebuild_unified_formation_slots() -> void:
+	_unified_ship_offsets.clear()
+	if member_squadrons.is_empty():
+		return
+
+	var pooled_ships: Array[ShipUnit] = []
+	var max_avoid: float = 54.0
+	var max_hull: float = 20.0
+	for sq: SquadronAnchor in member_squadrons:
+		if not is_instance_valid(sq):
+			continue
+		for ship: ShipUnit in sq.ships:
+			if is_instance_valid(ship):
+				pooled_ships.append(ship)
+				if ship.ship_data != null:
+					max_avoid = maxf(max_avoid, ship.ship_data.avoidance_radius)
+					max_hull = maxf(max_hull, ship.ship_data.hull_radius)
+
+	if pooled_ships.is_empty():
+		return
+
+	var ref_sq: SquadronAnchor = member_squadrons[0]
+	var total_n: int = pooled_ships.size()
+	var unified_ranks: int = clampi(ref_sq.rank_count, 1, total_n)
+	if total_n > 12 and unified_ranks == 1 and unified_formation_type != CommandBus.FormationType.DISPERSED:
+		unified_ranks = 2
+
+	# Compute one unified formation geometry scaled to the largest ship across the entire Group.
+	var base_close: float = maxf(max_avoid * 1.15, max_hull * 2.6 + 18.0)
+	var mult: float = ref_sq.get_interval_multiplier(ref_sq.current_interval)
+	var spacing: float = maxf(base_close * mult, ref_sq.get_interval_spacing(ref_sq.current_interval))
+	var offsets: Array[Vector2] = _compute_unified_offsets(total_n, unified_formation_type, unified_ranks, spacing, max_avoid)
+
+	# Assign each pooled ship cleanly to its nearest available slot (minimizing crossing paths).
+	var used_slots: Array[bool] = []
+	used_slots.resize(offsets.size())
+	used_slots.fill(false)
+
+	var assigned_slot: Array[int] = []
+	assigned_slot.resize(total_n)
+	assigned_slot.fill(0)
+
+	# Greedy nearest assignment in local Group frame.
+	for i: int in range(total_n):
+		var ship_local: Vector2 = (pooled_ships[i].global_position - global_position).rotated(-rotation)
+		var best_j: int = -1
+		var best_d2: float = INF
+		for j: int in range(offsets.size()):
+			if used_slots[j]:
+				continue
+			var d2: float = ship_local.distance_squared_to(offsets[j])
+			if d2 < best_d2:
+				best_d2 = d2
+				best_j = j
+		if best_j == -1:
+			best_j = mini(i, offsets.size() - 1)
+		used_slots[best_j] = true
+		assigned_slot[i] = best_j
+
+	# 2-opt swap refinement to guarantee zero crossing paths across the mega-formation.
+	var local_positions: Array[Vector2] = []
+	for ship: ShipUnit in pooled_ships:
+		local_positions.append((ship.global_position - global_position).rotated(-rotation))
+	for _pass: int in range(4):
+		var improved: bool = false
+		for i: int in range(total_n):
+			for j: int in range(i + 1, total_n):
+				var si: int = assigned_slot[i]
+				var sj: int = assigned_slot[j]
+				var cur_cost: float = local_positions[i].distance_squared_to(offsets[si]) + local_positions[j].distance_squared_to(offsets[sj])
+				var swap_cost: float = local_positions[i].distance_squared_to(offsets[sj]) + local_positions[j].distance_squared_to(offsets[si])
+				if swap_cost + 1.0 < cur_cost:
+					assigned_slot[i] = sj
+					assigned_slot[j] = si
+					improved = true
+		if not improved:
+			break
+
+	for i: int in range(total_n):
+		_unified_ship_offsets[pooled_ships[i].get_instance_id()] = offsets[assigned_slot[i]]
+
+
+static func _compute_unified_offsets(
+	count: int,
+	formation: CommandBus.FormationType,
+	ranks: int,
+	spacing: float,
+	max_avoid: float
+) -> Array[Vector2]:
+	var offsets: Array[Vector2] = []
+	if count <= 0:
+		return offsets
+	var safe_ranks: int = clampi(ranks, 1, count)
+
+	match formation:
+		CommandBus.FormationType.LINE:
+			var base_per_rank: int = floori(float(count) / float(safe_ranks))
+			var rem: int = count % safe_ranks
+			var center_r: float = float(safe_ranks - 1) * 0.5
+			for r: int in range(safe_ranks):
+				var cols: int = base_per_rank + (1 if r < rem else 0)
+				var x_pos: float = (center_r - float(r)) * spacing
+				var center_c: float = float(cols - 1) * 0.5
+				for c: int in range(cols):
+					offsets.append(Vector2(x_pos, (float(c) - center_c) * spacing))
+
+		CommandBus.FormationType.COLUMN:
+			var base_per_col: int = floori(float(count) / float(safe_ranks))
+			var rem: int = count % safe_ranks
+			var center_c: float = float(safe_ranks - 1) * 0.5
+			for col: int in range(safe_ranks):
+				var rows: int = base_per_col + (1 if col < rem else 0)
+				var y_pos: float = (float(col) - center_c) * spacing
+				var center_r: float = float(rows - 1) * 0.5
+				for r: int in range(rows):
+					offsets.append(Vector2((center_r - float(r)) * spacing, y_pos))
+
+		CommandBus.FormationType.WEDGE:
+			var raw: Array[Vector2] = []
+			var base_per_layer: int = floori(float(count) / float(safe_ranks))
+			var rem: int = count % safe_ranks
+			var wing_x: float = spacing * 0.75
+			var wing_y: float = spacing * 0.85
+			var layer_x: float = spacing * 1.25
+			var sum_x: float = 0.0
+			for layer: int in range(safe_ranks):
+				var layer_ships: int = base_per_layer + (1 if layer < rem else 0)
+				var front_x: float = -float(layer) * layer_x
+				if layer_ships % 2 == 1:
+					raw.append(Vector2(front_x, 0.0))
+					sum_x += front_x
+					var pairs: int = floori(float(layer_ships - 1) * 0.5)
+					for k: int in range(1, pairs + 1):
+						var px: float = front_x - float(k) * wing_x
+						var py: float = float(k) * wing_y
+						raw.append(Vector2(px, py))
+						raw.append(Vector2(px, -py))
+						sum_x += px * 2.0
+				else:
+					var pairs: int = floori(float(layer_ships) * 0.5)
+					for k: int in range(pairs):
+						var sf: float = float(k) + 0.5
+						var px: float = front_x - sf * wing_x
+						var py: float = sf * wing_y
+						raw.append(Vector2(px, py))
+						raw.append(Vector2(px, -py))
+						sum_x += px * 2.0
+			var mean_x: float = sum_x / float(count)
+			for v: Vector2 in raw:
+				offsets.append(Vector2(v.x - mean_x, v.y))
+
+		CommandBus.FormationType.DISPERSED:
+			var min_sep: float = maxf(max_avoid * 1.38, spacing * 0.95)
+			var golden: float = 2.39996323
+			for i: int in range(count):
+				if i == 0:
+					offsets.append(Vector2.ZERO)
+				else:
+					var r: float = min_sep * 0.72 * sqrt(float(i))
+					var theta: float = float(i) * golden
+					offsets.append(Vector2(cos(theta), sin(theta)) * r)
+			for _it: int in range(20):
+				for i: int in range(count):
+					for j: int in range(i + 1, count):
+						var diff: Vector2 = offsets[j] - offsets[i]
+						var d: float = diff.length()
+						if d < min_sep:
+							var dir: Vector2 = diff / d if d > 0.001 else Vector2.RIGHT.rotated(float(i + j))
+							var push: float = (min_sep - d) * 0.52
+							offsets[i] -= dir * push
+							offsets[j] += dir * push
+	return offsets
+
+
+func get_unified_preview_ghosts(dest_pos: Vector2, dest_facing: float) -> Array[Dictionary]:
+	var ghosts: Array[Dictionary] = []
+	for sq: SquadronAnchor in member_squadrons:
+		if not is_instance_valid(sq):
+			continue
+		for ship: ShipUnit in sq.ships:
+			if not is_instance_valid(ship):
+				continue
+			var sid: int = ship.get_instance_id()
+			if not _unified_ship_offsets.has(sid):
+				continue
+			var loc: Vector2 = _unified_ship_offsets[sid] as Vector2
+			var v_scale: float = ship.ship_data.visual_scale if ship.ship_data != null else 1.0
+			ghosts.append({
+				"pos": dest_pos + loc.rotated(dest_facing),
+				"facing": dest_facing,
+				"scale": v_scale,
+				"is_flagship": ship.is_flagship,
+			})
+	return ghosts
+
+
+func nudge_unified_group(world_delta: Vector2) -> void:
+	if not is_unified_formation:
+		return
+	global_position += world_delta
+	_order_target_pos = global_position
+	_is_moving = false
+	_is_wheeling_in_place = false
+	_drive_unified_members(Vector2.ZERO, 0.0)
+
+
+func rotate_unified_group(angle_delta_rad: float) -> void:
+	if not is_unified_formation:
+		return
+	rotation = wrapf(rotation + angle_delta_rad, -PI, PI)
+	_order_target_facing = rotation
+	_is_moving = false
+	_is_wheeling_in_place = false
+	_drive_unified_members(Vector2.ZERO, 0.0)
+
+
+func _drive_unified_members(lin_vel: Vector2, omega: float) -> void:
+	var moving_flag: bool = _is_moving or _is_wheeling_in_place
+	var ship_slots: Dictionary = {}
+	for sq: SquadronAnchor in member_squadrons:
+		if not is_instance_valid(sq):
+			continue
+		for ship: ShipUnit in sq.ships:
+			if not is_instance_valid(ship):
+				continue
+			var sid: int = ship.get_instance_id()
+			if not _unified_ship_offsets.has(sid):
+				continue
+			var loc: Vector2 = _unified_ship_offsets[sid] as Vector2
+			var world_off: Vector2 = loc.rotated(rotation)
+			var w_pos: Vector2 = global_position + world_off
+			var tang_vel: Vector2 = Vector2(-world_off.y, world_off.x) * omega
+			ship_slots[sid] = {
+				"pos": w_pos,
+				"vel": lin_vel + tang_vel,
+			}
+
+	for sq: SquadronAnchor in member_squadrons:
+		if is_instance_valid(sq):
+			sq.drive_unified_group_ships(ship_slots, rotation, lin_vel, moving_flag)
 
 
 ## Computes strict Port/Starboard lateral Group layout (Option A):
@@ -6080,9 +7548,16 @@ func start_group_move(
 	padding: float,
 	preserve_layout: bool = false
 ) -> void:
+	var keep_unified: bool = is_unified_formation and matches_members(squadrons_list)
+	var saved_unified_type: CommandBus.FormationType = unified_formation_type
+	var saved_unified_offsets: Dictionary = _unified_ship_offsets.duplicate()
 	clear_group()
 	if squadrons_list.is_empty():
 		return
+	if keep_unified:
+		is_unified_formation = true
+		unified_formation_type = saved_unified_type
+		_unified_ship_offsets = saved_unified_offsets
 
 	var clean_facing: float = wrapf(target_facing, -PI, PI)
 	_group_padding = padding
@@ -6160,6 +7635,7 @@ func start_group_move(
 
 	for sq: SquadronAnchor in member_squadrons:
 		sq.set_group_controlled(true)
+		sq.set_unified_group_slots_active(is_unified_formation)
 		sq.prepare_for_group_move()
 
 	var dist: float = centroid.distance_to(target_pos)
@@ -6318,6 +7794,8 @@ func _step_group_physics(delta: float) -> void:
 
 	if not _is_moving and not _is_wheeling_in_place:
 		if not _pop_next_group_waypoint():
+			if is_unified_formation:
+				_drive_unified_members(Vector2.ZERO, 0.0)
 			return
 
 	# Sync live target lock changes if player locks/retargets during Group transit.
@@ -6339,9 +7817,12 @@ func _step_group_physics(delta: float) -> void:
 	var safe_delta: float = maxf(delta, 0.0001)
 	var lin_vel: Vector2 = (global_position - prev_pos) / safe_delta
 	var omega: float = angle_difference(prev_rot, rotation) / safe_delta
-	_drive_members(lin_vel, omega)
+	if is_unified_formation:
+		_drive_unified_members(lin_vel, omega)
+	else:
+		_drive_members(lin_vel, omega)
 
-	if not _is_moving and not _is_wheeling_in_place and _waypoint_queue.is_empty():
+	if not is_unified_formation and not _is_moving and not _is_wheeling_in_place and _waypoint_queue.is_empty():
 		for sq: SquadronAnchor in member_squadrons:
 			sq.set_group_controlled(false)
 		member_squadrons.clear()
@@ -6357,14 +7838,18 @@ func _step_group_bezier(delta: float) -> void:
 	var group_turn_rad: float = INF
 	var group_r_max: float = 1.0
 
+	var group_wait_enabled: bool = is_group_waiting_for_stragglers()
 	for i: int in range(member_squadrons.size()):
 		var sq: SquadronAnchor = member_squadrons[i]
 		group_cruise_ceiling = minf(group_cruise_ceiling, sq.get_squadron_cruise_speed_ceiling())
 		group_min_floor = minf(group_min_floor, sq.get_min_fleet_speed())
-		group_regulated_speed = minf(group_regulated_speed, sq.get_straggler_regulated_speed())
+		if group_wait_enabled and sq.wait_for_stragglers:
+			group_regulated_speed = minf(group_regulated_speed, sq.get_straggler_regulated_speed())
 		group_accel = minf(group_accel, sq._get_min_ship_acceleration() * 0.85)
 		group_turn_rad = minf(group_turn_rad, sq._get_min_ship_turn_rate_rad() * 0.85)
 		group_r_max = maxf(group_r_max, _target_local_offsets[i].length() + sq.get_formation_width() * 0.5)
+	if not group_wait_enabled:
+		group_regulated_speed = group_cruise_ceiling
 
 	# Respect Lock-Facing Reverse speed cap when moving astern of locked heading.
 	if _is_reversing_locked:
@@ -7751,6 +9236,9 @@ extends Node2D
 signal roster_changed(squadron_id: int)
 signal flagship_changed(squadron_id: int, new_flagship: ShipUnit)
 signal state_changed(squadron_id: int)
+signal wings_changed(squadron_id: int)
+
+const STRIKE_WING_SCENE: PackedScene = preload("res://scenes/units/StrikeWingUnit.tscn")
 
 @export var squadron_id: int = 1
 @export var squadron_name: String = "SQ-1"
@@ -7768,6 +9256,11 @@ signal state_changed(squadron_id: int)
 @export var allow_pass_through: bool = false
 @export var allow_same_class_underpass: bool = true
 @export var show_slot_markers: bool = true
+
+@export_group("Co-op Instance Hooks")
+@export var battle_id: int = 0
+@export var owner_peer_id: int = 1
+@export var controller_peer_id: int = 1
 
 @export_group("Flagship & Straggler")
 @export var designated_flagship_index: int = -1
@@ -7796,6 +9289,7 @@ var formation_spacing: float:
 		slot_spacing = value
 
 var ships: Array[ShipUnit] = []
+var air_wings: Array[StrikeWingUnit] = []
 var flagship: ShipUnit = null
 var target_facing: float = 0.0
 var is_selected: bool = false
@@ -7832,6 +9326,7 @@ var _ship_slot_indices: Array[int] = []
 var _is_moving: bool = false
 var _is_wheeling_in_place: bool = false
 var _controlled_by_group: bool = false
+var _unified_group_slots_active: bool = false
 var _group_active_moving: bool = false
 var _order_target_pos: Vector2 = Vector2.ZERO
 var _order_target_facing: float = 0.0
@@ -7893,6 +9388,7 @@ func _ready() -> void:
 	_rebuild_formation_geometry()
 	_assign_slots_by_composition(false)
 	_broadcast_slots(Vector2.ZERO, 0.0, true)
+	_rebuild_carrier_wings()
 
 
 func _exit_tree() -> void:
@@ -7971,6 +9467,8 @@ func _step_squadron_physics(delta: float) -> void:
 	var prev_pos: Vector2 = global_position
 	var prev_rot: float = rotation
 
+	if _controlled_by_group and _unified_group_slots_active:
+		return
 	if _is_moving:
 		_step_bezier_path(delta)
 	elif _is_wheeling_in_place:
@@ -8112,6 +9610,9 @@ func set_selected(selected: bool) -> void:
 func set_tactical_overlay_visible(visible_flag: bool) -> void:
 	if show_tactical_overlay_visuals != visible_flag:
 		show_tactical_overlay_visuals = visible_flag
+		for wing: StrikeWingUnit in air_wings:
+			if is_instance_valid(wing):
+				wing.set_tactical_overlay_visible(visible_flag)
 		queue_redraw()
 
 
@@ -8125,8 +9626,50 @@ func set_group_controlled(active: bool) -> void:
 		_is_moving = false
 		_is_wheeling_in_place = false
 	else:
+		_unified_group_slots_active = false
 		_group_active_moving = false
 		_anchor_speed = 0.0
+
+
+func set_unified_group_slots_active(active: bool) -> void:
+	_unified_group_slots_active = active
+
+
+func is_unified_group_slots_active() -> bool:
+	return _unified_group_slots_active
+
+
+func drive_unified_group_ships(
+	ship_slots: Dictionary,
+	group_rot: float,
+	group_lin_vel: Vector2,
+	group_moving: bool
+) -> void:
+	rotation = wrapf(group_rot, -PI, PI)
+	target_facing = rotation
+	_order_target_facing = rotation
+	_group_active_moving = group_moving
+	_anchor_speed = group_lin_vel.length()
+	_last_anchor_velocity = group_lin_vel
+
+	var avg_pos: Vector2 = Vector2.ZERO
+	var valid_count: int = 0
+
+	for ship: ShipUnit in ships:
+		if not is_instance_valid(ship):
+			continue
+		var sid: int = ship.get_instance_id()
+		if not ship_slots.has(sid):
+			continue
+		var info: Dictionary = ship_slots[sid] as Dictionary
+		var w_pos: Vector2 = info["pos"] as Vector2
+		var w_vel: Vector2 = info["vel"] as Vector2
+		avg_pos += w_pos
+		valid_count += 1
+		ship.set_target_slot(w_pos, rotation, w_vel)
+	if valid_count > 0:
+		global_position = avg_pos / float(valid_count)
+		_order_target_pos = global_position
 
 
 func drive_from_group_anchor(
@@ -8337,6 +9880,8 @@ func get_class_counts() -> Vector3i:
 	for ship: ShipUnit in ships:
 		if not is_instance_valid(ship) or ship.ship_data == null:
 			continue
+		if ship.ship_data.is_carrier:
+			continue
 		match ship.ship_data.ship_size_tier:
 			1:
 				destroyers += 1
@@ -8347,6 +9892,28 @@ func get_class_counts() -> Vector3i:
 			_:
 				destroyers += 1
 	return Vector3i(destroyers, cruisers, battleships)
+
+
+func get_carrier_count() -> int:
+	var count: int = 0
+	for ship: ShipUnit in ships:
+		if is_instance_valid(ship) and ship.ship_data != null and ship.ship_data.is_carrier:
+			count += 1
+	return count
+
+
+func has_carriers() -> bool:
+	return get_carrier_count() > 0 or not get_air_wings().is_empty()
+
+
+func get_air_wings() -> Array[StrikeWingUnit]:
+	var valid: Array[StrikeWingUnit] = []
+	for wing: StrikeWingUnit in air_wings:
+		if is_instance_valid(wing) and not wing.is_queued_for_deletion():
+			valid.append(wing)
+	if valid.size() != air_wings.size():
+		air_wings = valid
+	return valid
 
 
 func get_doctrine_summary() -> String:
@@ -8361,6 +9928,7 @@ func respawn_with_roster(new_roster: Array[ShipData]) -> void:
 		return
 
 	_is_tearing_down = true
+	_clear_air_wings()
 	for ship: ShipUnit in ships:
 		if is_instance_valid(ship):
 			ship.queue_free()
@@ -8392,6 +9960,7 @@ func respawn_with_roster(new_roster: Array[ShipData]) -> void:
 	_rebuild_formation_geometry()
 	_assign_slots_by_composition(false)
 	_broadcast_slots(Vector2.ZERO, 0.0, true)
+	_rebuild_carrier_wings()
 
 	roster_changed.emit(squadron_id)
 	state_changed.emit(squadron_id)
@@ -8777,6 +10346,9 @@ func _on_ship_exiting(removed_ship: ShipUnit) -> void:
 	ships.remove_at(idx)
 	for i: int in range(ships.size()):
 		ships[i].ship_index = i
+
+	if removed_ship.ship_data != null and removed_ship.ship_data.is_carrier:
+		_handle_carrier_ship_removed(removed_ship)
 
 	var was_flagship: bool = (removed_ship == flagship)
 	if was_flagship:
@@ -10104,6 +11676,8 @@ func _broadcast_slots(
 	anchor_omega: float,
 	snap_immediately: bool
 ) -> void:
+	if _unified_group_slots_active and not snap_immediately:
+		return
 	var count: int = ships.size()
 	for i: int in range(count):
 		var ship: ShipUnit = ships[i]
@@ -10226,6 +11800,597 @@ func _get_ship_class_name(ship: ShipUnit) -> String:
 	if is_instance_valid(ship) and ship.ship_data != null:
 		return ship.ship_data.ship_class_name
 	return "Unknown"
+
+
+func _clear_air_wings() -> void:
+	for wing: StrikeWingUnit in air_wings:
+		if is_instance_valid(wing):
+			if wing.wing_state_changed.is_connected(_on_wing_state_changed):
+				wing.wing_state_changed.disconnect(_on_wing_state_changed)
+			if wing.get_parent() == self:
+				remove_child(wing)
+			wing.queue_free()
+	air_wings.clear()
+
+
+func _rebuild_carrier_wings() -> void:
+	_clear_air_wings()
+	var ftr_idx: int = 0
+	var bmb_idx: int = 0
+	var seed_idx: int = 0
+
+	for ship: ShipUnit in ships:
+		if not is_instance_valid(ship) or ship.ship_data == null or not ship.ship_data.is_carrier:
+			continue
+		var sd: ShipData = ship.ship_data
+		for _f: int in range(maxi(sd.fighter_wing_capacity, 0)):
+			ftr_idx += 1
+			seed_idx += 1
+			var wing: StrikeWingUnit = STRIKE_WING_SCENE.instantiate() as StrikeWingUnit
+			if wing == null:
+				continue
+			wing.name = "Wing_%d_FTR_%d" % [squadron_id, ftr_idx]
+			add_child(wing)
+			wing.configure(
+				"%s FTR-%d" % [squadron_name, ftr_idx],
+				StrikeWingUnit.WingType.FIGHTER,
+				sd.craft_per_wing,
+				squadron_id,
+				ship,
+				seed_idx
+			)
+			wing.set_tactical_overlay_visible(show_tactical_overlay_visuals)
+			wing.wing_state_changed.connect(_on_wing_state_changed)
+			air_wings.append(wing)
+
+		for _b: int in range(maxi(sd.bomber_wing_capacity, 0)):
+			bmb_idx += 1
+			seed_idx += 1
+			var wing: StrikeWingUnit = STRIKE_WING_SCENE.instantiate() as StrikeWingUnit
+			if wing == null:
+				continue
+			wing.name = "Wing_%d_BMB_%d" % [squadron_id, bmb_idx]
+			add_child(wing)
+			wing.configure(
+				"%s BMB-%d" % [squadron_name, bmb_idx],
+				StrikeWingUnit.WingType.BOMBER,
+				sd.craft_per_wing,
+				squadron_id,
+				ship,
+				seed_idx
+			)
+			wing.set_tactical_overlay_visible(show_tactical_overlay_visuals)
+			wing.wing_state_changed.connect(_on_wing_state_changed)
+			air_wings.append(wing)
+
+	wings_changed.emit(squadron_id)
+
+
+func _handle_carrier_ship_removed(removed_carrier: ShipUnit) -> void:
+	var fallback_carrier: ShipUnit = null
+	for ship: ShipUnit in ships:
+		if is_instance_valid(ship) and ship != removed_carrier and ship.ship_data != null and ship.ship_data.is_carrier:
+			fallback_carrier = ship
+			break
+
+	for i: int in range(air_wings.size() - 1, -1, -1):
+		var wing: StrikeWingUnit = air_wings[i]
+		if not is_instance_valid(wing):
+			air_wings.remove_at(i)
+			continue
+		if wing.parent_carrier == removed_carrier:
+			if fallback_carrier != null:
+				wing.reassign_parent_carrier(fallback_carrier)
+			elif wing.current_order == StrikeWingUnit.WingOrder.DOCKED:
+				if wing.wing_state_changed.is_connected(_on_wing_state_changed):
+					wing.wing_state_changed.disconnect(_on_wing_state_changed)
+				air_wings.remove_at(i)
+				wing.queue_free()
+			else:
+				wing.reassign_parent_carrier(null)
+
+	wings_changed.emit(squadron_id)
+
+
+func _on_wing_state_changed(_wing: StrikeWingUnit) -> void:
+	wings_changed.emit(squadron_id)
+```
+
+---
+
+## `scenes/units/StrikeWingUnit.gd`
+
+```gdscript
+class_name StrikeWingUnit
+extends Node2D
+
+## Independent Strike Craft Layer (z_index = 15) for Carrier Fighter Wings & Bomber Wings.
+## - Flies completely above the main fleet layer (top_level = true).
+## - NEVER registered in SpatialHashGrid, NEVER collides with Ship hull_radius,
+##   and NEVER triggers Ship 3-Phase Underpass.
+## - Steps strictly using SimulationClock.get_sim_delta(delta).
+## - Terminology: always "Wings" (Fighter Wings / Bomber Wings).
+
+signal wing_state_changed(wing: StrikeWingUnit)
+
+enum WingType {
+	FIGHTER,
+	BOMBER,
+}
+
+enum WingOrder {
+	DOCKED,
+	CAP,
+	INTERCEPT,
+	STRIKE,
+	RECALL,
+}
+
+const FIGHTER_MAX_SPEED: float = 260.0 # 520.0 km/s (Option 2: 1 px = 2.0 km)
+const FIGHTER_TURN_RATE_DEG: float = 150.0
+const BOMBER_MAX_SPEED: float = 210.0 # 420.0 km/s
+const BOMBER_TURN_RATE_DEG: float = 105.0
+
+@export var cap_orbit_radius: float = 140.0
+@export var intercept_orbit_radius: float = 78.0
+@export var dock_distance: float = 24.0
+
+var wing_name: String = "SQ-1 FTR-1"
+var wing_type: WingType = WingType.FIGHTER
+var current_order: WingOrder = WingOrder.DOCKED
+var craft_count: int = 4
+var owner_squadron_id: int = 1
+var parent_carrier: ShipUnit = null
+var target_node: Node2D = null
+var target_pos: Vector2 = Vector2.ZERO
+
+var is_selected: bool = false
+var show_tactical_overlay: bool = false
+var is_orphaned: bool = false
+
+var velocity: Vector2 = Vector2.ZERO
+var current_speed: float = 0.0
+
+var _orbit_angle: float = 0.0
+var _strike_overshoot_timer: float = 0.0
+var _strike_pass_dir: Vector2 = Vector2.RIGHT
+var _wing_seed_angle: float = 0.0
+
+
+func _ready() -> void:
+	top_level = true
+	z_index = 15
+	if not CommandBus.wing_order_issued.is_connected(_on_wing_order_issued):
+		CommandBus.wing_order_issued.connect(_on_wing_order_issued)
+	_sync_docked_visibility()
+
+
+func _exit_tree() -> void:
+	if CommandBus.wing_order_issued.is_connected(_on_wing_order_issued):
+		CommandBus.wing_order_issued.disconnect(_on_wing_order_issued)
+
+
+func configure(
+	p_name: String,
+	p_type: WingType,
+	p_craft_count: int,
+	p_squadron_id: int,
+	p_carrier: ShipUnit,
+	p_seed_idx: int
+) -> void:
+	wing_name = p_name
+	wing_type = p_type
+	craft_count = clampi(p_craft_count, 1, 8)
+	owner_squadron_id = p_squadron_id
+	parent_carrier = p_carrier
+	is_orphaned = (p_carrier == null or not is_instance_valid(p_carrier))
+	_wing_seed_angle = float(p_seed_idx) * 1.37
+	_orbit_angle = _wing_seed_angle
+	current_order = WingOrder.DOCKED
+	velocity = Vector2.ZERO
+	current_speed = 0.0
+	if parent_carrier != null and is_instance_valid(parent_carrier):
+		global_position = parent_carrier.global_position
+		global_rotation = parent_carrier.global_rotation
+	_sync_docked_visibility()
+	queue_redraw()
+
+
+func get_max_speed() -> float:
+	return FIGHTER_MAX_SPEED if wing_type == WingType.FIGHTER else BOMBER_MAX_SPEED
+
+
+func get_turn_rate_rad() -> float:
+	return deg_to_rad(FIGHTER_TURN_RATE_DEG if wing_type == WingType.FIGHTER else BOMBER_TURN_RATE_DEG)
+
+
+func get_wing_type_label() -> String:
+	return "FIGHTER" if wing_type == WingType.FIGHTER else "BOMBER"
+
+
+func get_order_label() -> String:
+	match current_order:
+		WingOrder.DOCKED:
+			return "DOCKED"
+		WingOrder.CAP:
+			return "CAP"
+		WingOrder.INTERCEPT:
+			return "INTERCEPT"
+		WingOrder.STRIKE:
+			return "STRIKE"
+		WingOrder.RECALL:
+			return "RECALL"
+	return "DOCKED"
+
+
+func set_selected(selected: bool) -> void:
+	if is_selected != selected:
+		is_selected = selected
+		queue_redraw()
+
+
+func set_tactical_overlay_visible(active: bool) -> void:
+	if show_tactical_overlay != active:
+		show_tactical_overlay = active
+		queue_redraw()
+
+
+func reassign_parent_carrier(new_carrier: ShipUnit) -> void:
+	parent_carrier = new_carrier
+	is_orphaned = (parent_carrier == null or not is_instance_valid(parent_carrier))
+	if is_orphaned and current_order == WingOrder.RECALL:
+		current_order = WingOrder.CAP
+		target_node = null
+		target_pos = global_position
+		wing_state_changed.emit(self)
+
+
+func apply_order(order_type: WingOrder, p_target_pos: Vector2 = Vector2.ZERO, p_target_node: Node2D = null) -> void:
+	var was_docked: bool = (current_order == WingOrder.DOCKED)
+
+	if order_type == WingOrder.RECALL:
+		if parent_carrier == null or not is_instance_valid(parent_carrier):
+			# Orphaned Wing cannot dock; fall back to local CAP hold.
+			current_order = WingOrder.CAP
+			target_node = null
+			target_pos = global_position
+			wing_state_changed.emit(self)
+			queue_redraw()
+			return
+		if was_docked:
+			wing_state_changed.emit(self)
+			return
+		current_order = WingOrder.RECALL
+		target_node = parent_carrier
+		target_pos = parent_carrier.global_position
+		wing_state_changed.emit(self)
+		queue_redraw()
+		return
+
+	if order_type == WingOrder.DOCKED:
+		current_order = WingOrder.DOCKED
+		target_node = null
+		velocity = Vector2.ZERO
+		current_speed = 0.0
+		_sync_docked_visibility()
+		wing_state_changed.emit(self)
+		queue_redraw()
+		return
+
+	# Launching from Carrier bay if currently DOCKED.
+	if was_docked:
+		if parent_carrier != null and is_instance_valid(parent_carrier):
+			global_position = parent_carrier.global_position + Vector2(18.0, 0.0).rotated(parent_carrier.global_rotation)
+			global_rotation = parent_carrier.global_rotation
+		current_speed = get_max_speed() * 0.55
+		velocity = Vector2.RIGHT.rotated(global_rotation) * current_speed
+
+	current_order = order_type
+	target_node = p_target_node if (p_target_node != null and is_instance_valid(p_target_node)) else null
+	if target_node != null:
+		target_pos = target_node.global_position
+	elif p_target_pos != Vector2.ZERO or order_type != WingOrder.CAP:
+		target_pos = p_target_pos
+	elif parent_carrier != null and is_instance_valid(parent_carrier):
+		target_pos = parent_carrier.global_position
+	else:
+		target_pos = global_position
+
+	_strike_overshoot_timer = 0.0
+	_sync_docked_visibility()
+	wing_state_changed.emit(self)
+	queue_redraw()
+
+
+func _on_wing_order_issued(
+	wing_instance_ids: Array[int],
+	order_type: int,
+	p_target_pos: Vector2,
+	p_target_node: Node2D
+) -> void:
+	if not wing_instance_ids.has(get_instance_id()):
+		return
+	var safe_order: WingOrder = clampi(order_type, int(WingOrder.DOCKED), int(WingOrder.RECALL)) as WingOrder
+	apply_order(safe_order, p_target_pos, p_target_node)
+
+
+func _physics_process(delta: float) -> void:
+	var sim_delta: float = SimulationClock.get_sim_delta(delta)
+	if sim_delta <= 0.0:
+		return
+
+	var sub_steps: int = maxi(ceili(sim_delta / 0.025), 1)
+	var step_dt: float = sim_delta / float(sub_steps)
+	for _s: int in range(sub_steps):
+		_step_wing_physics(step_dt)
+
+	if visible and (is_selected or show_tactical_overlay):
+		queue_redraw()
+
+
+func _step_wing_physics(delta: float) -> void:
+	if target_node != null and not is_instance_valid(target_node):
+		target_node = null
+	if parent_carrier != null and not is_instance_valid(parent_carrier):
+		parent_carrier = null
+		is_orphaned = true
+
+	if current_order == WingOrder.DOCKED:
+		if parent_carrier != null:
+			global_position = parent_carrier.global_position
+			global_rotation = parent_carrier.global_rotation
+		velocity = Vector2.ZERO
+		current_speed = 0.0
+		visible = false
+		return
+
+	visible = true
+	var max_spd: float = get_max_speed()
+	var turn_rad: float = get_turn_rate_rad()
+	var desired_point: Vector2 = global_position
+
+	match current_order:
+		WingOrder.CAP:
+			var center: Vector2 = _resolve_cap_center()
+			var omega: float = (max_spd * 0.85) / maxf(cap_orbit_radius, 40.0)
+			_orbit_angle = wrapf(_orbit_angle + omega * delta, -PI, PI)
+			var lead_angle: float = _orbit_angle + 0.42
+			desired_point = center + Vector2(cos(lead_angle), sin(lead_angle)) * cap_orbit_radius
+
+		WingOrder.INTERCEPT:
+			var tgt: Vector2 = target_node.global_position if target_node != null else target_pos
+			target_pos = tgt
+			var dist_to_tgt: float = global_position.distance_to(tgt)
+			if dist_to_tgt > intercept_orbit_radius * 1.15:
+				desired_point = tgt
+			else:
+				var omega: float = max_spd / maxf(intercept_orbit_radius, 35.0)
+				_orbit_angle = wrapf(_orbit_angle + omega * delta, -PI, PI)
+				desired_point = tgt + Vector2(cos(_orbit_angle), sin(_orbit_angle)) * intercept_orbit_radius
+
+		WingOrder.STRIKE:
+			var tgt: Vector2 = target_node.global_position if target_node != null else target_pos
+			target_pos = tgt
+			if _strike_overshoot_timer > 0.0:
+				_strike_overshoot_timer = maxf(_strike_overshoot_timer - delta, 0.0)
+				desired_point = global_position + _strike_pass_dir * 160.0
+			else:
+				desired_point = tgt
+				if global_position.distance_to(tgt) <= 34.0:
+					_strike_pass_dir = Vector2.RIGHT.rotated(global_rotation)
+					_strike_overshoot_timer = 0.72
+
+		WingOrder.RECALL:
+			if parent_carrier == null:
+				current_order = WingOrder.CAP
+				target_node = null
+				target_pos = global_position
+				wing_state_changed.emit(self)
+				return
+			var carrier_pos: Vector2 = parent_carrier.global_position
+			target_pos = carrier_pos
+			if global_position.distance_to(carrier_pos) <= dock_distance:
+				current_order = WingOrder.DOCKED
+				global_position = carrier_pos
+				velocity = Vector2.ZERO
+				current_speed = 0.0
+				_sync_docked_visibility()
+				wing_state_changed.emit(self)
+				queue_redraw()
+				return
+			desired_point = carrier_pos
+
+	var to_target: Vector2 = desired_point - global_position
+	var steer_dir: Vector2 = to_target.normalized() if to_target.length_squared() > 1.0 else Vector2.RIGHT.rotated(global_rotation)
+	steer_dir = _apply_massive_obstacle_detour(steer_dir, max_spd)
+
+	if steer_dir.length_squared() > 0.01:
+		var desired_angle: float = steer_dir.angle()
+		var ang_err: float = angle_difference(global_rotation, desired_angle)
+		var max_step: float = turn_rad * delta
+		global_rotation = wrapf(global_rotation + clampf(ang_err, -max_step, max_step), -PI, PI)
+
+	var accel: float = max_spd * 2.4
+	current_speed = move_toward(current_speed, max_spd, accel * delta)
+	velocity = Vector2.RIGHT.rotated(global_rotation) * current_speed
+	global_position += velocity * delta
+	_clamp_outside_detour_obstacles()
+
+
+func _apply_massive_obstacle_detour(desired_dir: Vector2, max_spd: float) -> Vector2:
+	if not is_inside_tree():
+		return desired_dir
+	var margin: float = 28.0
+	var lookahead: float = maxf(max_spd * 0.55, 95.0)
+	var deflect: Vector2 = Vector2.ZERO
+	for node: Node in get_tree().get_nodes_in_group("sector_obstacles"):
+		var obs: SectorObstacle = node as SectorObstacle
+		if obs == null or not is_instance_valid(obs) or obs.obstacle_data == null:
+			continue
+		if not obs.obstacle_data.wings_must_detour:
+			continue
+		var obs_r: float = obs.get_bounding_radius() + margin
+		var to_obs: Vector2 = obs.global_position - global_position
+		var dist: float = to_obs.length()
+		if dist > obs_r + lookahead:
+			continue
+		var avoid_vec: Vector2 = obs.get_avoidance_vector(global_position, desired_dir * max_spd, margin)
+		if avoid_vec.length_squared() > 0.001:
+			deflect += avoid_vec * 2.2
+		elif dist < obs_r + lookahead * 0.85:
+			var proj: float = to_obs.dot(desired_dir)
+			if proj > 0.0 and proj < lookahead + obs_r:
+				var perp: Vector2 = to_obs - desired_dir * proj
+				if perp.length() < obs_r:
+					var side: Vector2 = (
+						-perp.normalized()
+						if perp.length_squared() > 1.0
+						else Vector2(-desired_dir.y, desired_dir.x)
+					)
+					var weight: float = clampf(1.0 - (perp.length() / maxf(obs_r, 1.0)), 0.25, 1.0)
+					deflect += side * (weight * 2.0)
+	if deflect.length_squared() > 0.001:
+		return (desired_dir + deflect).normalized()
+	return desired_dir
+
+
+func _clamp_outside_detour_obstacles() -> void:
+	if not is_inside_tree():
+		return
+	var margin: float = 18.0
+	for node: Node in get_tree().get_nodes_in_group("sector_obstacles"):
+		var obs: SectorObstacle = node as SectorObstacle
+		if obs == null or not is_instance_valid(obs) or obs.obstacle_data == null:
+			continue
+		if not obs.obstacle_data.wings_must_detour:
+			continue
+		if obs.is_point_inside(global_position, margin):
+			global_position = obs.get_closest_exterior_point(global_position, margin)
+
+
+func _resolve_cap_center() -> Vector2:
+	if target_node != null and is_instance_valid(target_node):
+		target_pos = target_node.global_position
+		return target_pos
+	if parent_carrier != null and is_instance_valid(parent_carrier):
+		target_pos = parent_carrier.global_position
+		return target_pos
+	return target_pos
+
+
+func _sync_docked_visibility() -> void:
+	visible = (current_order != WingOrder.DOCKED)
+
+
+func _draw() -> void:
+	if not visible:
+		return
+
+	# Clean Screen Visuals: only draw flight path/target vector when Wing is selected or holding Spacebar.
+	if is_selected or show_tactical_overlay:
+		var world_goal: Vector2 = _resolve_draw_goal()
+		var local_goal: Vector2 = to_local(world_goal)
+		var line_col: Color = _get_order_color()
+		_draw_dashed_line_local(Vector2.ZERO, local_goal, line_col, 1.5, 9.0, 6.0)
+		draw_arc(local_goal, 11.0, 0.0, TAU, 18, line_col, 1.5, true)
+		if current_order == WingOrder.CAP:
+			draw_arc(local_goal, cap_orbit_radius, 0.0, TAU, 36, Color(line_col.r, line_col.g, line_col.b, 0.25), 1.2, true)
+
+	if is_selected:
+		draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 24, Color(0.20, 0.98, 1.0, 0.90), 1.8, true)
+
+	# Draw V-formation cluster of individual Fighter or Bomber strike craft (+X bow).
+	var offsets: Array[Vector2] = _compute_craft_v_offsets()
+	for off: Vector2 in offsets:
+		if wing_type == WingType.FIGHTER:
+			_draw_fighter_craft(off)
+		else:
+			_draw_bomber_craft(off)
+
+
+func _resolve_draw_goal() -> Vector2:
+	if current_order == WingOrder.CAP:
+		return _resolve_cap_center()
+	if current_order == WingOrder.RECALL and parent_carrier != null and is_instance_valid(parent_carrier):
+		return parent_carrier.global_position
+	if target_node != null and is_instance_valid(target_node):
+		return target_node.global_position
+	return target_pos
+
+
+func _get_order_color() -> Color:
+	match current_order:
+		WingOrder.CAP:
+			return Color(0.25, 0.94, 1.0, 0.78)
+		WingOrder.INTERCEPT:
+			return Color(1.0, 0.80, 0.22, 0.84)
+		WingOrder.STRIKE:
+			return Color(1.0, 0.36, 0.30, 0.86)
+		WingOrder.RECALL:
+			return Color(0.55, 0.95, 0.58, 0.78)
+	return Color(0.65, 0.82, 0.92, 0.65)
+
+
+func _compute_craft_v_offsets() -> Array[Vector2]:
+	var pts: Array[Vector2] = []
+	var step_x: float = 9.0 if wing_type == WingType.FIGHTER else 11.0
+	var step_y: float = 8.5 if wing_type == WingType.FIGHTER else 10.5
+	for i: int in range(craft_count):
+		if i == 0:
+			pts.append(Vector2(6.0, 0.0))
+		else:
+			var rank: int = ceili(float(i) * 0.5)
+			var side: float = 1.0 if (i % 2 == 1) else -1.0
+			pts.append(Vector2(6.0 - float(rank) * step_x, side * float(rank) * step_y))
+	return pts
+
+
+func _draw_fighter_craft(center: Vector2) -> void:
+	# Crisp delta-wing arrowhead pointing +X.
+	var poly: PackedVector2Array = PackedVector2Array([
+		center + Vector2(6.5, 0.0),
+		center + Vector2(-4.5, 4.5),
+		center + Vector2(-2.2, 0.0),
+		center + Vector2(-4.5, -4.5),
+	])
+	draw_colored_polygon(poly, Color(0.70, 0.96, 1.0, 0.95))
+	draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[0]]), Color(0.10, 0.40, 0.52, 0.95), 1.0, true)
+
+
+func _draw_bomber_craft(center: Vector2) -> void:
+	# Heavier twin-hull strike bomber pointing +X.
+	var poly: PackedVector2Array = PackedVector2Array([
+		center + Vector2(7.0, -2.5),
+		center + Vector2(7.0, 2.5),
+		center + Vector2(1.0, 5.5),
+		center + Vector2(-6.0, 4.2),
+		center + Vector2(-4.5, 0.0),
+		center + Vector2(-6.0, -4.2),
+		center + Vector2(1.0, -5.5),
+	])
+	draw_colored_polygon(poly, Color(1.0, 0.78, 0.28, 0.96))
+	draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[5], poly[6], poly[0]]), Color(0.45, 0.26, 0.06, 0.95), 1.0, true)
+
+
+func _draw_dashed_line_local(
+	from_pt: Vector2,
+	to_pt: Vector2,
+	col: Color,
+	width: float,
+	dash_len: float,
+	gap_len: float
+) -> void:
+	var diff: Vector2 = to_pt - from_pt
+	var total: float = diff.length()
+	if total < 2.0:
+		return
+	var dir: Vector2 = diff / total
+	var dist: float = 0.0
+	var step: float = dash_len + gap_len
+	while dist < total:
+		var seg_end: float = minf(dist + dash_len, total)
+		draw_line(from_pt + dir * dist, from_pt + dir * seg_end, col, width, true)
+		dist += step
 ```
 
 ---
@@ -10238,6 +12403,9 @@ extends Node
 ## Central command dispatcher for all player tactical orders.
 ## Keeps input and HUD strictly decoupled from simulation nodes and prepares
 ## for Host-Authoritative Co-op RPC routing in Milestone 4.
+
+## Multi-instance Co-op routing hook (0 = default local sector battle instance).
+var active_battle_id: int = 0
 
 enum FormationType {
 	LINE,
@@ -10284,6 +12452,8 @@ signal squadron_stop_ordered(squadron_id: int)
 signal squadron_nudge_ordered(squadron_id: int, world_delta: Vector2)
 signal squadron_rotate_ordered(squadron_id: int, angle_delta_rad: float)
 signal group_move_ordered(squadron_ids: Array[int], target_pos: Vector2, target_facing: float, queue_order: bool, preserve_layout: bool)
+signal group_unified_formation_ordered(squadron_ids: Array[int], formation: FormationType)
+signal wing_order_issued(wing_instance_ids: Array[int], order_type: int, target_pos: Vector2, target_node: Node2D)
 
 
 func issue_move_order(
@@ -10355,6 +12525,22 @@ func issue_group_move_order(
 	preserve_layout: bool = false
 ) -> void:
 	group_move_ordered.emit(squadron_ids, target_pos, target_facing, queue_order, preserve_layout)
+
+
+func issue_group_unified_formation_order(
+	squadron_ids: Array[int],
+	formation: FormationType
+) -> void:
+	group_unified_formation_ordered.emit(squadron_ids, formation)
+
+
+func issue_wing_order(
+	wing_instance_ids: Array[int],
+	order_type: int,
+	target_pos: Vector2 = Vector2.ZERO,
+	target_node: Node2D = null
+) -> void:
+	wing_order_issued.emit(wing_instance_ids, order_type, target_pos, target_node)
 ```
 
 ---
@@ -10377,9 +12563,17 @@ static var DEFAULT_SHIP_PATHS: Array[String] = [
 	"res://data/destroyer.tres",
 	"res://data/cruiser.tres",
 	"res://data/battleship.tres",
+	"res://data/carrier.tres",
+]
+
+static var DEFAULT_OBSTACLE_PATHS: Array[String] = [
+	"res://data/obstacle_square.tres",
+	"res://data/obstacle_triangle.tres",
+	"res://data/obstacle_circle.tres",
 ]
 
 const CUSTOM_SHIPS_DIR: String = "res://data/custom_ships"
+const CUSTOM_OBSTACLES_DIR: String = "res://data/custom_obstacles"
 const DATA_ROOT_DIR: String = "res://data"
 
 
@@ -10422,6 +12616,20 @@ static func get_all_ship_datas() -> Array[ShipData]:
 	for custom_ship: ShipData in get_custom_ship_datas():
 		all_ships.append(custom_ship)
 	return all_ships
+
+
+static func get_all_obstacle_datas() -> Array[ObstacleData]:
+	var result: Array[ObstacleData] = []
+	var seen: Dictionary = {}
+	for def_path: String in DEFAULT_OBSTACLE_PATHS:
+		seen[def_path] = true
+		if ResourceLoader.exists(def_path):
+			var res: Resource = ResourceLoader.load(def_path, "", ResourceLoader.CACHE_MODE_REUSE)
+			if res is ObstacleData:
+				result.append(res as ObstacleData)
+	_scan_dir_for_obstacles(CUSTOM_OBSTACLES_DIR, seen, result, true)
+	_scan_dir_for_obstacles(DATA_ROOT_DIR, seen, result, false)
+	return result
 
 
 static func get_ship_display_label(ship_data: ShipData) -> String:
@@ -10516,6 +12724,37 @@ static func _scan_dir_for_ships(
 				var loaded: Resource = ResourceLoader.load(full_path, "", ResourceLoader.CACHE_MODE_REPLACE)
 				if loaded is ShipData:
 					out_ships.append(loaded as ShipData)
+		entry = dir.get_next()
+	dir.list_dir_end()
+
+
+static func _scan_dir_for_obstacles(
+	dir_path: String,
+	seen_paths: Dictionary,
+	out_obs: Array[ObstacleData],
+	recursive: bool
+) -> void:
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return
+
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while not entry.is_empty():
+		if entry == "." or entry == ".." or entry.begins_with("."):
+			entry = dir.get_next()
+			continue
+
+		var full_path: String = dir_path.path_join(entry)
+		if dir.current_is_dir():
+			if recursive:
+				_scan_dir_for_obstacles(full_path, seen_paths, out_obs, true)
+		elif entry.ends_with(".tres"):
+			if not seen_paths.has(full_path):
+				seen_paths[full_path] = true
+				var loaded: Resource = ResourceLoader.load(full_path, "", ResourceLoader.CACHE_MODE_REPLACE)
+				if loaded is ObstacleData:
+					out_obs.append(loaded as ObstacleData)
 		entry = dir.get_next()
 	dir.list_dir_end()
 ```
@@ -10973,680 +13212,6 @@ static func format_speed_km_s(px_s: float) -> String:
 	if kms < 1.0:
 		kms = 0.0
 	return "%.1f km/s" % kms
-```
-
----
-
-## `tests/verify_m1_5.gd`
-
-```gdscript
-extends Node
-
-## Headless behavioral verification suite for Milestone 1.5.
-## Tests:
-## 1. InputMap actions (+ / -, Numpad +/-) & CommandBus signals
-## 2. 12-ship default startup & auto rank_count = 2
-## 3. Multi-Rank geometry test (rank_count 1 -> 2 -> 3 across LINE_ABREAST, LINE_AHEAD, WEDGE)
-## 4. 180-degree Flip Test (zero crossing paths + in-place turn without overlapping)
-## 5. Curved Wheeling & Cohesion Test (smooth Bezier curve, no ship overlap > hull_radius * 1.5, clean convergence)
-
-func _ready() -> void:
-	var errors: Array[String] = []
-
-	# 1. Verify InputMap actions
-	var expected_actions: Array[String] = [
-		"cam_up", "cam_down", "cam_left", "cam_right",
-		"zoom_in", "zoom_out",
-		"formation_line", "formation_column", "formation_wedge",
-		"formation_rank_inc", "formation_rank_dec",
-	]
-	for action: String in expected_actions:
-		if not InputMap.has_action(action):
-			errors.append("Missing InputMap action: %s" % action)
-		elif InputMap.action_get_events(action).is_empty():
-			errors.append("InputMap action has no events: %s" % action)
-
-	# 2. Verify CommandBus signals
-	if not CommandBus.has_signal("squadron_move_ordered"):
-		errors.append("CommandBus missing signal squadron_move_ordered")
-	if not CommandBus.has_signal("squadron_formation_ordered"):
-		errors.append("CommandBus missing signal squadron_formation_ordered")
-	if not CommandBus.has_signal("squadron_rank_ordered"):
-		errors.append("CommandBus missing signal squadron_rank_ordered")
-
-	# 3. Instantiate BattleSector.tscn
-	var sector_scene: PackedScene = load("res://scenes/sector/BattleSector.tscn") as PackedScene
-	if sector_scene == null:
-		errors.append("Failed to load res://scenes/sector/BattleSector.tscn")
-		_finish(errors)
-		return
-
-	var sector: BattleSector = sector_scene.instantiate() as BattleSector
-	if sector == null:
-		errors.append("BattleSector root is not BattleSector")
-		_finish(errors)
-		return
-
-	add_child(sector)
-
-	var anchor: SquadronAnchor = sector.squadron_anchor
-	if anchor == null:
-		errors.append("SquadronAnchor not found on BattleSector")
-		_finish(errors)
-		return
-
-	if anchor.ships.size() != 12:
-		errors.append("Expected 12 ships in BattleSector, got %d" % anchor.ships.size())
-	if anchor.rank_count != 2:
-		errors.append("Expected auto rank_count = 2 for 12 ships, got %d" % anchor.rank_count)
-
-	# 4. Multi-Rank Geometry Test (rank_count 1 -> 2 -> 3 for all 3 formations)
-	_test_multi_rank_geometry(anchor, errors)
-
-	# Reset to 2-rank LINE_ABREAST facing East (0 rad)
-	CommandBus.issue_formation_order(0, CommandBus.FormationType.LINE_ABREAST)
-	while anchor.rank_count > 2:
-		CommandBus.issue_rank_order(0, -1)
-	while anchor.rank_count < 2:
-		CommandBus.issue_rank_order(0, 1)
-	var dt: float = 1.0 / 60.0
-	_step_simulation(anchor, 15.0, dt, errors, "SetupReset", false)
-
-	# 5. 180-Degree Flip Test (zero crossing paths + clean convergence)
-	_test_180_flip(anchor, dt, errors)
-
-	# 6. Wheeling & Cohesion Test (90-degree curved path + multi-rank switch + no overlap)
-	_test_wheeling_and_cohesion(anchor, dt, errors)
-
-	sector.queue_free()
-	_finish(errors)
-
-
-func _test_multi_rank_geometry(anchor: SquadronAnchor, errors: Array[String]) -> void:
-	# LINE_ABREAST: increasing ranks 1 -> 2 -> 3 must strictly reduce width (Y span) and increase depth (X span)
-	var ab1: Vector2 = _measure_span(anchor.compute_formation_offsets(12, CommandBus.FormationType.LINE_ABREAST, 1))
-	var ab2: Vector2 = _measure_span(anchor.compute_formation_offsets(12, CommandBus.FormationType.LINE_ABREAST, 2))
-	var ab3: Vector2 = _measure_span(anchor.compute_formation_offsets(12, CommandBus.FormationType.LINE_ABREAST, 3))
-	if not (ab1.y > ab2.y and ab2.y > ab3.y):
-		errors.append("LINE_ABREAST width did not decrease with ranks 1->2->3: %s, %s, %s" % [ab1, ab2, ab3])
-	if not (ab1.x < ab2.x and ab2.x < ab3.x):
-		errors.append("LINE_ABREAST depth did not increase with ranks 1->2->3: %s, %s, %s" % [ab1, ab2, ab3])
-
-	# LINE_AHEAD: increasing ranks 1 -> 2 -> 3 must strictly reduce depth (X span) and increase width (Y span)
-	var ah1: Vector2 = _measure_span(anchor.compute_formation_offsets(12, CommandBus.FormationType.LINE_AHEAD, 1))
-	var ah2: Vector2 = _measure_span(anchor.compute_formation_offsets(12, CommandBus.FormationType.LINE_AHEAD, 2))
-	var ah3: Vector2 = _measure_span(anchor.compute_formation_offsets(12, CommandBus.FormationType.LINE_AHEAD, 3))
-	if not (ah1.x > ah2.x and ah2.x > ah3.x):
-		errors.append("LINE_AHEAD depth did not decrease with ranks 1->2->3: %s, %s, %s" % [ah1, ah2, ah3])
-	if not (ah1.y < ah2.y and ah2.y < ah3.y):
-		errors.append("LINE_AHEAD width did not increase with ranks 1->2->3: %s, %s, %s" % [ah1, ah2, ah3])
-
-	# WEDGE: increasing ranks 1 -> 2 -> 3 must reduce lateral width (Y span) via nested V-layers
-	var w1: Vector2 = _measure_span(anchor.compute_formation_offsets(12, CommandBus.FormationType.WEDGE, 1))
-	var w2: Vector2 = _measure_span(anchor.compute_formation_offsets(12, CommandBus.FormationType.WEDGE, 2))
-	var w3: Vector2 = _measure_span(anchor.compute_formation_offsets(12, CommandBus.FormationType.WEDGE, 3))
-	if not (w1.y > w2.y and w2.y > w3.y):
-		errors.append("WEDGE width did not decrease with ranks 1->2->3: %s, %s, %s" % [w1, w2, w3])
-
-	# Verify CommandBus rank_count switching 1 -> 2 -> 3 works via signals
-	CommandBus.issue_rank_order(0, -1)
-	if anchor.rank_count != 1:
-		errors.append("Expected rank_count=1 after decrement, got %d" % anchor.rank_count)
-	CommandBus.issue_rank_order(0, 1)
-	if anchor.rank_count != 2:
-		errors.append("Expected rank_count=2 after increment, got %d" % anchor.rank_count)
-	CommandBus.issue_rank_order(0, 1)
-	if anchor.rank_count != 3:
-		errors.append("Expected rank_count=3 after second increment, got %d" % anchor.rank_count)
-
-
-func _test_180_flip(anchor: SquadronAnchor, dt: float, errors: Array[String]) -> void:
-	var start_positions: Array[Vector2] = []
-	for ship: ShipUnit in anchor.ships:
-		start_positions.append(ship.global_position)
-
-	var flipped_facing: float = wrapf(anchor.rotation + PI, -PI, PI)
-	CommandBus.issue_move_order(0, anchor.global_position, flipped_facing)
-
-	# Verify optimal slot reassignment produced zero crossing straight-line segments
-	var target_positions: Array[Vector2] = []
-	var max_shift: float = 0.0
-	for i: int in range(anchor.ships.size()):
-		var t_pos: Vector2 = anchor.ships[i].target_slot_pos
-		target_positions.append(t_pos)
-		max_shift = maxf(max_shift, start_positions[i].distance_to(t_pos))
-
-	var crossings: int = _count_crossing_segments(start_positions, target_positions)
-	if crossings > 0:
-		errors.append("[180Flip] Detected %d crossing assignment paths!" % crossings)
-	if max_shift > 10.0:
-		errors.append("[180Flip] Ships shifted %.2f px instead of turning in place!" % max_shift)
-
-	_step_simulation(anchor, 12.0, dt, errors, "180Flip", true)
-	_assert_converged(anchor, errors, "180Flip")
-
-
-func _test_wheeling_and_cohesion(anchor: SquadronAnchor, dt: float, errors: Array[String]) -> void:
-	# Issue curved 90-degree wheeling move order across the sector
-	var start_pos: Vector2 = anchor.global_position
-	var start_facing: float = anchor.rotation
-	var dest_pos: Vector2 = start_pos + Vector2.RIGHT.rotated(start_facing) * 600.0 + Vector2.RIGHT.rotated(start_facing + PI * 0.5) * 400.0
-	var dest_facing: float = wrapf(start_facing + PI * 0.5, -PI, PI)
-
-	# Verify predicted Bezier path sampling works
-	var preview_path: PackedVector2Array = anchor.sample_predicted_path(dest_pos, dest_facing, 32)
-	if preview_path.size() < 10:
-		errors.append("[Wheeling] Predicted Bezier path returned too few points: %d" % preview_path.size())
-
-	CommandBus.issue_move_order(0, dest_pos, dest_facing)
-
-	# Anchor must NOT teleport immediately to dest_pos
-	if anchor.global_position.distance_to(dest_pos) < 50.0:
-		errors.append("[Wheeling] SquadronAnchor teleported instead of moving smoothly!")
-
-	_step_simulation(anchor, 35.0, dt, errors, "Wheeling90", true)
-	_assert_converged(anchor, errors, "Wheeling90")
-
-	# Switch to WEDGE (rank 2) mid-sandbox and verify clean convergence without overlaps
-	CommandBus.issue_formation_order(0, CommandBus.FormationType.WEDGE)
-	_step_simulation(anchor, 20.0, dt, errors, "SwitchToWedge", true)
-	_assert_converged(anchor, errors, "SwitchToWedge")
-
-
-func _step_simulation(
-	anchor: SquadronAnchor,
-	seconds: float,
-	dt: float,
-	errors: Array[String],
-	label: String,
-	check_overlap: bool
-) -> void:
-	var steps: int = int(seconds / dt)
-	var min_allowed_dist: float = anchor.default_ship_data.hull_radius * 1.5
-	var recorded_overlap: bool = false
-
-	for _s: int in range(steps):
-		anchor._physics_process(dt)
-		for ship: ShipUnit in anchor.ships:
-			ship._physics_process(dt)
-
-		if check_overlap and not recorded_overlap:
-			var n: int = anchor.ships.size()
-			for i: int in range(n):
-				for j: int in range(i + 1, n):
-					var d: float = anchor.ships[i].global_position.distance_to(anchor.ships[j].global_position)
-					if d < min_allowed_dist:
-						errors.append(
-							"[%s] Overlap detected between %s and %s: dist=%.2f < %.2f"
-							% [label, anchor.ships[i].name, anchor.ships[j].name, d, min_allowed_dist]
-						)
-						recorded_overlap = true
-						break
-				if recorded_overlap:
-					break
-
-
-func _assert_converged(anchor: SquadronAnchor, errors: Array[String], label: String) -> void:
-	for ship: ShipUnit in anchor.ships:
-		var pos_err: float = ship.global_position.distance_to(ship.target_slot_pos)
-		var ang_err_deg: float = rad_to_deg(absf(angle_difference(ship.rotation, ship.target_slot_facing)))
-		if pos_err > 4.0:
-			errors.append("[%s] %s did not converge to slot (pos_err=%.2f px)" % [label, ship.name, pos_err])
-		if ang_err_deg > 2.0:
-			errors.append("[%s] %s did not align facing (ang_err=%.2f deg)" % [label, ship.name, ang_err_deg])
-
-
-func _measure_span(offsets: Array[Vector2]) -> Vector2:
-	var min_x: float = INF
-	var max_x: float = -INF
-	var min_y: float = INF
-	var max_y: float = -INF
-	for v: Vector2 in offsets:
-		min_x = minf(min_x, v.x)
-		max_x = maxf(max_x, v.x)
-		min_y = minf(min_y, v.y)
-		max_y = maxf(max_y, v.y)
-	return Vector2(max_x - min_x, max_y - min_y)
-
-
-func _count_crossing_segments(starts: Array[Vector2], ends: Array[Vector2]) -> int:
-	var crossings: int = 0
-	var n: int = starts.size()
-	for i: int in range(n):
-		if starts[i].distance_to(ends[i]) < 1.0:
-			continue
-		for j: int in range(i + 1, n):
-			if starts[j].distance_to(ends[j]) < 1.0:
-				continue
-			var hit: Variant = Geometry2D.segment_intersects_segment(starts[i], ends[i], starts[j], ends[j])
-			if hit != null:
-				crossings += 1
-	return crossings
-
-
-func _finish(errors: Array[String]) -> void:
-	if errors.is_empty():
-		print("VERIFICATION_M1_5_PASSED: All 12-ship naval kinematics, 180-flip, multi-rank, and avoidance tests succeeded!")
-		get_tree().quit(0)
-	else:
-		for err: String in errors:
-			printerr("VERIFICATION_M1_5_FAILED: ", err)
-		get_tree().quit(1)
-```
-
----
-
-## `tests/verify_m1_6.gd`
-
-```gdscript
-extends Node
-
-## Mandatory Milestone 1.6 Headless Verification Suite
-## Verifies:
-## 1. Flagship Rules & Automatic Failover
-## 2. Wait Toggle & 25% Floor / <10% Outlier Straggler Rules
-## 3. 2-Second RCS Planar Translation vs Main-Engine Turn-and-Burn
-## 4. Obstacle Pathing & Non-Penetration (Square, Triangle, Circle)
-## 5. Multi-Squadron Selection & Bottom Tactical HUD
-
-var _errors: Array[String] = []
-
-
-func _ready() -> void:
-	var sector_scene: PackedScene = load("res://scenes/sector/BattleSector.tscn") as PackedScene
-	if sector_scene == null:
-		_errors.append("Failed to load res://scenes/sector/BattleSector.tscn")
-		_finish()
-		return
-
-	var sector: BattleSector = sector_scene.instantiate() as BattleSector
-	if sector == null:
-		_errors.append("BattleSector root is not BattleSector")
-		_finish()
-		return
-
-	add_child(sector)
-
-	if sector.squadrons.size() != 3:
-		_errors.append("Expected 3 squadrons in BattleSector, got %d" % sector.squadrons.size())
-		sector.queue_free()
-		_finish()
-		return
-
-	var sq1: SquadronAnchor = sector.get_squadron_by_id(1)
-	var sq2: SquadronAnchor = sector.get_squadron_by_id(2)
-	var sq3: SquadronAnchor = sector.get_squadron_by_id(3)
-	if sq1 == null or sq2 == null or sq3 == null:
-		_errors.append("Could not find SQ-1, SQ-2, and SQ-3 by ID")
-		sector.queue_free()
-		_finish()
-		return
-
-	_test_flagship_rules_and_failover(sq1, sq2)
-	_test_wait_toggle_and_straggler_rules(sq1)
-	_test_2sec_rcs_cutoff(sq3)
-	_test_obstacle_pathing_and_non_penetration(sector, sq1, sq2, sq3)
-	_test_selection_and_bottom_hud(sector, sq1, sq2, sq3)
-
-	sector.free()
-	_finish()
-
-
-func _test_flagship_rules_and_failover(sq1: SquadronAnchor, sq2: SquadronAnchor) -> void:
-	# SQ-1 (12 Destroyers, same tier): must have a Flagship and choose randomly across trials.
-	if sq1.flagship == null:
-		_errors.append("[Flagship] SQ-1 did not assign an initial Flagship")
-	else:
-		var seen_ids: Dictionary = {}
-		for _trial: int in range(32):
-			sq1.select_flagship(false)
-			if sq1.flagship != null:
-				seen_ids[sq1.flagship.get_instance_id()] = true
-		if seen_ids.size() < 3:
-			_errors.append("[Flagship] SQ-1 same-class selection did not appear random (unique=%d)" % seen_ids.size())
-
-	# SQ-2 (1 Cruiser tier 2 + 7 Destroyers tier 1): Cruiser MUST always be Flagship.
-	if sq2.ships.size() != 8:
-		_errors.append("[Flagship] SQ-2 expected 8 ships (1 Cruiser + 7 Destroyers), got %d" % sq2.ships.size())
-
-	for _trial: int in range(20):
-		sq2.select_flagship(false)
-		if sq2.flagship == null or sq2.flagship.ship_data == null:
-			_errors.append("[Flagship] SQ-2 Flagship is null")
-			break
-		if sq2.flagship.ship_data.ship_size_tier != 2 or sq2.flagship.ship_data.ship_class_name != "Cruiser":
-			_errors.append(
-				"[Flagship] SQ-2 mixed fleet chose %s (tier %d) instead of Cruiser (tier 2)"
-				% [sq2.flagship.ship_data.ship_class_name, sq2.flagship.ship_data.ship_size_tier]
-			)
-			break
-
-	# Automatic Failover: remove SQ-2's Cruiser Flagship and verify immediate promotion to a Destroyer.
-	var old_cruiser: ShipUnit = sq2.flagship
-	if old_cruiser != null:
-		old_cruiser.free()
-		if sq2.ships.size() != 7:
-			_errors.append("[Flagship] SQ-2 expected 7 remaining ships after Cruiser removal, got %d" % sq2.ships.size())
-		if sq2.flagship == null or not is_instance_valid(sq2.flagship):
-			_errors.append("[Flagship] SQ-2 failed to promote a new Flagship after Cruiser destruction")
-		elif sq2.flagship.ship_data.ship_class_name != "Destroyer" or not sq2.flagship.is_flagship:
-			_errors.append("[Flagship] SQ-2 promoted invalid replacement Flagship")
-
-
-func _test_wait_toggle_and_straggler_rules(sq1: SquadronAnchor) -> void:
-	var dt: float = 1.0 / 60.0
-	var avg_max: float = sq1.get_fleet_avg_max_speed()
-	var floor_speed: float = 0.25 * avg_max
-
-	# Reset SQ-1 cleanly in open space far from obstacles.
-	sq1.global_position = Vector2(-1800.0, 1200.0)
-	sq1.rotation = 0.0
-	for i: int in range(sq1.ships.size()):
-		var slot_idx: int = sq1.get_assigned_slot_index(i)
-		var slot_world: Vector2 = sq1.global_position + sq1.compute_formation_offsets(
-			sq1.ships.size(),
-			sq1.current_formation,
-			sq1.rank_count
-		)[slot_idx]
-		sq1.ships[i].snap_to_slot(slot_world, 0.0)
-
-	CommandBus.issue_wait_toggle_order(1, true)
-	CommandBus.issue_move_order(1, Vector2(1800.0, 1200.0), 0.0)
-
-	# 1. 1 straggler out of 12 (8.3% < 10%): MUST be ignored -> normal cruise speed.
-	for _s: int in range(180):
-		sq1.ships[0].global_position = sq1.global_position + Vector2(-700.0, 0.0)
-		sq1._physics_process(dt)
-		for k: int in range(1, sq1.ships.size()):
-			sq1.ships[k].global_position = sq1.ships[k].target_slot_pos
-			sq1.ships[k].rotation = sq1.rotation
-
-	var speed_1_straggler: float = sq1.get_current_anchor_speed()
-	if speed_1_straggler < 105.0:
-		_errors.append(
-			"[Straggler] 1/12 (8.3%%) outlier should be ignored, expected >105 px/s, got %.2f"
-			% speed_1_straggler
-		)
-
-	# 2. 3 stragglers out of 12 (25% >= 10%): MUST slow down, yet NEVER below 25% hard floor.
-	var min_observed_speed: float = INF
-	for _s: int in range(210):
-		for idx: int in range(3):
-			sq1.ships[idx].global_position = sq1.global_position + Vector2(-700.0, float(idx) * 80.0)
-		sq1._physics_process(dt)
-		for k: int in range(3, sq1.ships.size()):
-			sq1.ships[k].global_position = sq1.ships[k].target_slot_pos
-			sq1.ships[k].rotation = sq1.rotation
-		if _s > 120:
-			min_observed_speed = minf(min_observed_speed, sq1.get_current_anchor_speed())
-
-	var speed_3_stragglers: float = sq1.get_current_anchor_speed()
-	if speed_3_stragglers > 60.0:
-		_errors.append(
-			"[Straggler] 3/12 (25%%) stragglers should throttle squadron down, got %.2f px/s"
-			% speed_3_stragglers
-		)
-	if min_observed_speed < floor_speed - 1.0:
-		_errors.append(
-			"[Straggler] Squadron dropped below 25%% hard floor (%.2f < %.2f)"
-			% [min_observed_speed, floor_speed]
-		)
-
-	# 3. Toggle wait_for_stragglers = false via CommandBus: 3 stragglers must NOT slow squadron.
-	CommandBus.issue_wait_toggle_order(1, false)
-	if sq1.wait_for_stragglers:
-		_errors.append("[Straggler] CommandBus.issue_wait_toggle_order(1, false) did not update SQ-1")
-
-	for _s: int in range(180):
-		for idx: int in range(3):
-			sq1.ships[idx].global_position = sq1.global_position + Vector2(-700.0, float(idx) * 80.0)
-		sq1._physics_process(dt)
-		for k: int in range(3, sq1.ships.size()):
-			sq1.ships[k].global_position = sq1.ships[k].target_slot_pos
-			sq1.ships[k].rotation = sq1.rotation
-
-	var speed_wait_off: float = sq1.get_current_anchor_speed()
-	if speed_wait_off < 105.0:
-		_errors.append(
-			"[Straggler] With wait_for_stragglers=false, expected full cruise (>105 px/s), got %.2f"
-			% speed_wait_off
-		)
-
-	CommandBus.issue_wait_toggle_order(1, true)
-
-
-func _test_2sec_rcs_cutoff(sq3: SquadronAnchor) -> void:
-	var dt: float = 1.0 / 60.0
-	if sq3.ships.size() < 2 or sq3.flagship == null:
-		_errors.append("[RCS] SQ-3 lacks sufficient ships for RCS test")
-		return
-
-	# Pick a non-flagship Destroyer and move it to open space away from peers & obstacles.
-	var test_ship: ShipUnit = null
-	for ship: ShipUnit in sq3.ships:
-		if ship != sq3.flagship:
-			test_ship = ship
-			break
-
-	if test_ship == null:
-		_errors.append("[RCS] No non-flagship ship found in SQ-3")
-		return
-
-	var rcs_speed: float = test_ship.ship_data.max_speed * test_ship.ship_data.rcs_speed_ratio
-	var flagship_heading: float = deg_to_rad(45.0)
-	sq3.flagship.rotation = flagship_heading
-
-	# Case A: 1.2s at 25% RCS speed (<= 2.0s) -> stay in RCS mode, speed <= 25%, align to flagship.rotation.
-	var slot_center: Vector2 = Vector2(-2400.0, -1800.0)
-	var dist_short: float = 1.2 * rcs_speed
-	test_ship.snap_to_slot(slot_center + Vector2(0.0, -dist_short), 0.0)
-	test_ship.set_target_slot(slot_center, 0.0, Vector2.ZERO)
-
-	var max_rcs_observed: float = 0.0
-	var stayed_rcs: bool = true
-	for _s: int in range(120):
-		test_ship._physics_process(dt)
-		max_rcs_observed = maxf(max_rcs_observed, test_ship.velocity.length())
-		if not test_ship.is_in_rcs_mode():
-			stayed_rcs = false
-
-	var rcs_ang_err_deg: float = rad_to_deg(absf(angle_difference(test_ship.rotation, flagship_heading)))
-	if not stayed_rcs:
-		_errors.append("[RCS] Ship at 1.2s distance unexpectedly exited RCS mode")
-	if max_rcs_observed > rcs_speed + 0.5:
-		_errors.append("[RCS] Ship in RCS mode exceeded 25%% max_speed (%.2f > %.2f)" % [max_rcs_observed, rcs_speed])
-	if rcs_ang_err_deg > 5.0:
-		_errors.append("[RCS] Ship in RCS mode did not align to flagship.rotation (err=%.2f deg)" % rcs_ang_err_deg)
-
-	# Case B: 3.5s at 25% RCS speed (> 2.0s) -> switch to Main-Engine Turn-and-Burn & exceed 25% speed.
-	var dist_long: float = 3.5 * rcs_speed
-	test_ship.snap_to_slot(slot_center + Vector2(0.0, -dist_long), 0.0)
-	test_ship.set_target_slot(slot_center, 0.0, Vector2.ZERO)
-
-	var entered_main_engine: bool = false
-	var peak_main_speed: float = 0.0
-	var turned_toward_slot: bool = false
-	var dir_to_slot: float = (slot_center - test_ship.global_position).angle()
-
-	for _s: int in range(180):
-		test_ship._physics_process(dt)
-		if not test_ship.is_in_rcs_mode():
-			entered_main_engine = true
-		peak_main_speed = maxf(peak_main_speed, test_ship.velocity.length())
-		if absf(angle_difference(test_ship.rotation, dir_to_slot)) < deg_to_rad(25.0):
-			turned_toward_slot = true
-
-	if not entered_main_engine:
-		_errors.append("[RCS] Ship at 3.5s distance failed to enter Main-Engine Turn-and-Burn mode")
-	if peak_main_speed <= rcs_speed + 5.0:
-		_errors.append("[RCS] Ship in Main-Engine mode did not exceed 25%% speed (peak=%.2f)" % peak_main_speed)
-	if not turned_toward_slot:
-		_errors.append("[RCS] Ship in Main-Engine mode did not rotate nose toward slot")
-
-
-func _test_obstacle_pathing_and_non_penetration(
-	sector: BattleSector,
-	sq1: SquadronAnchor,
-	sq2: SquadronAnchor,
-	sq3: SquadronAnchor
-) -> void:
-	var dt: float = 1.0 / 60.0
-	var obstacles: Array[SectorObstacle] = []
-	for node: Node in get_tree().get_nodes_in_group("sector_obstacles"):
-		var obs: SectorObstacle = node as SectorObstacle
-		if obs != null:
-			obstacles.append(obs)
-
-	if obstacles.size() != 3:
-		_errors.append("[Obstacles] Expected 3 SectorObstacles in scene, got %d" % obstacles.size())
-		return
-
-	# Place each squadron on one side of a distinct obstacle and order straight across it.
-	var pairs: Array[Dictionary] = [
-		{"sq": sq1, "obs": sector.get_node("ObstacleSquare") as SectorObstacle, "dir": Vector2(1.0, 0.0)},
-		{"sq": sq2, "obs": sector.get_node("ObstacleTriangle") as SectorObstacle, "dir": Vector2(1.0, 0.0)},
-		{"sq": sq3, "obs": sector.get_node("ObstacleCircle") as SectorObstacle, "dir": Vector2(1.0, 0.0)},
-	]
-
-	for entry: Dictionary in pairs:
-		var sq: SquadronAnchor = entry["sq"] as SquadronAnchor
-		var obs: SectorObstacle = entry["obs"] as SectorObstacle
-		var dir: Vector2 = entry["dir"] as Vector2
-		var start_p: Vector2 = obs.global_position - dir * 360.0
-		var end_p: Vector2 = obs.global_position + dir * 380.0
-
-		sq.global_position = start_p
-		sq.rotation = dir.angle()
-		var offsets: Array[Vector2] = sq.compute_formation_offsets(sq.ships.size(), sq.current_formation, sq.rank_count)
-		for i: int in range(sq.ships.size()):
-			var slot_idx: int = sq.get_assigned_slot_index(i)
-			var p: Vector2 = sq.clamp_point_outside_obstacles(start_p + offsets[slot_idx].rotated(sq.rotation), 36.0)
-			sq.ships[i].snap_to_slot(p, sq.rotation)
-
-		CommandBus.issue_move_order(sq.squadron_id, end_p, dir.angle())
-
-	# Simulate transit across all 3 obstacle types and verify zero penetration every tick.
-	var penetration_reported: bool = false
-	for _s: int in range(1200):
-		for sq: SquadronAnchor in [sq1, sq2, sq3]:
-			sq._physics_process(dt)
-			for ship: ShipUnit in sq.ships:
-				ship._physics_process(dt)
-
-		if not penetration_reported:
-			for sq: SquadronAnchor in [sq1, sq2, sq3]:
-				for ship: ShipUnit in sq.ships:
-					var check_margin: float = ship.ship_data.hull_radius * 0.85
-					for obs: SectorObstacle in obstacles:
-						if obs.is_point_inside(ship.global_position, check_margin):
-							_errors.append(
-								"[Obstacles] Ship %s penetrated obstacle %s at %s"
-								% [ship.name, obs.name, ship.global_position]
-							)
-							penetration_reported = true
-							break
-					if penetration_reported:
-						break
-				if penetration_reported:
-					break
-
-	# Verify all 3 anchors reached the exterior destination area cleanly.
-	for entry: Dictionary in pairs:
-		var sq: SquadronAnchor = entry["sq"] as SquadronAnchor
-		var obs: SectorObstacle = entry["obs"] as SectorObstacle
-		var dir: Vector2 = entry["dir"] as Vector2
-		var end_p: Vector2 = obs.global_position + dir * 380.0
-		if sq.global_position.distance_to(end_p) > 80.0:
-			_errors.append(
-				"[Obstacles] %s did not reach target across %s (dist=%.1f)"
-				% [sq.squadron_name, obs.name, sq.global_position.distance_to(end_p)]
-			)
-
-
-func _test_selection_and_bottom_hud(
-	sector: BattleSector,
-	sq1: SquadronAnchor,
-	sq2: SquadronAnchor,
-	sq3: SquadronAnchor
-) -> void:
-	var hud: TacticalHUD = sector.tactical_hud
-	if hud == null:
-		_errors.append("[HUD] TacticalHUD is null on BattleSector")
-		return
-
-	# 1. Unit Card click -> select SQ-2
-	hud.click_unit_card(2, false)
-	if sector.selected_squadron_ids != [2]:
-		_errors.append("[HUD] Unit Card click SQ-2 failed, selected=%s" % [sector.selected_squadron_ids])
-
-	# 2. Shift+Click Unit Card -> multi-select SQ-2 + SQ-3
-	hud.click_unit_card(3, true)
-	if sector.selected_squadron_ids != [2, 3]:
-		_errors.append("[HUD] Shift+Click Unit Card SQ-3 failed, selected=%s" % [sector.selected_squadron_ids])
-
-	# 3. Screen click on SQ-1 ship -> selects SQ-1
-	var sq1_ship_pos: Vector2 = sq1.ships[0].global_position
-	var hit_id: int = sector.pick_squadron_at_world_pos(sq1_ship_pos)
-	sector.select_squadron_by_click(hit_id, false)
-	if sector.selected_squadron_ids != [1]:
-		_errors.append("[Selection] Screen click on SQ-1 failed (hit=%d, selected=%s)" % [hit_id, sector.selected_squadron_ids])
-
-	# 4. Marquee Box Select covering SQ-2 and SQ-3
-	var p_a: Vector2 = sq2.ships[0].global_position
-	var p_b: Vector2 = sq3.ships[0].global_position
-	var box_min: Vector2 = Vector2(minf(p_a.x, p_b.x) - 20.0, minf(p_a.y, p_b.y) - 20.0)
-	var box_max: Vector2 = Vector2(maxf(p_a.x, p_b.x) + 20.0, maxf(p_a.y, p_b.y) + 20.0)
-	sector.select_squadrons_in_world_rect(Rect2(box_min, box_max - box_min), false)
-	if not (sector.selected_squadron_ids.has(2) and sector.selected_squadron_ids.has(3)):
-		_errors.append("[Selection] Marquee box select missed SQ-2/SQ-3, got %s" % [sector.selected_squadron_ids])
-
-	# 5. HUD single-button formation cycle: I -> - -> ^ -> I
-	hud.click_unit_card(1, false)
-	CommandBus.issue_formation_order(1, CommandBus.FormationType.LINE_AHEAD)
-	if hud.formation_button.text != "I":
-		_errors.append("[HUD] Expected 'I' for LINE_AHEAD, got '%s'" % hud.formation_button.text)
-
-	hud.click_formation_cycle()
-	if sq1.current_formation != CommandBus.FormationType.LINE_ABREAST or hud.formation_button.text != "-":
-		_errors.append("[HUD] Cycle I -> - failed (form=%d, text='%s')" % [sq1.current_formation, hud.formation_button.text])
-
-	hud.click_formation_cycle()
-	if sq1.current_formation != CommandBus.FormationType.WEDGE or hud.formation_button.text != "^":
-		_errors.append("[HUD] Cycle - -> ^ failed (form=%d, text='%s')" % [sq1.current_formation, hud.formation_button.text])
-
-	hud.click_formation_cycle()
-	if sq1.current_formation != CommandBus.FormationType.LINE_AHEAD or hud.formation_button.text != "I":
-		_errors.append("[HUD] Cycle ^ -> I failed (form=%d, text='%s')" % [sq1.current_formation, hud.formation_button.text])
-
-	# 6. HUD Rank +/- buttons
-	var start_rank: int = sq1.rank_count
-	hud.click_rank_inc()
-	if sq1.rank_count != start_rank + 1 or hud.rank_label.text != ("R%d" % sq1.rank_count):
-		_errors.append("[HUD] RankInc failed (rank=%d, label='%s')" % [sq1.rank_count, hud.rank_label.text])
-	hud.click_rank_dec()
-	if sq1.rank_count != start_rank or hud.rank_label.text != ("R%d" % sq1.rank_count):
-		_errors.append("[HUD] RankDec failed (rank=%d, label='%s')" % [sq1.rank_count, hud.rank_label.text])
-
-	# 7. HUD Wait-for-Stragglers single-button toggle: || -> >> -> ||
-	CommandBus.issue_wait_toggle_order(1, true)
-	if hud.wait_button.text != "||":
-		_errors.append("[HUD] Expected '||' when wait ON, got '%s'" % hud.wait_button.text)
-	hud.click_wait_toggle()
-	if sq1.wait_for_stragglers or hud.wait_button.text != ">>":
-		_errors.append("[HUD] Wait toggle || -> >> failed (wait=%s, text='%s')" % [sq1.wait_for_stragglers, hud.wait_button.text])
-	hud.click_wait_toggle()
-	if not sq1.wait_for_stragglers or hud.wait_button.text != "||":
-		_errors.append("[HUD] Wait toggle >> -> || failed (wait=%s, text='%s')" % [sq1.wait_for_stragglers, hud.wait_button.text])
-
-
-func _finish() -> void:
-	if _errors.is_empty():
-		print("VERIFICATION_M1_6_PASSED: All Flagship, Wait/Straggler, 2s RCS, Obstacle, Selection & TacticalHUD checks succeeded!")
-		get_tree().quit(0)
-	else:
-		for err: String in _errors:
-			printerr("VERIFICATION_M1_6_FAILED: ", err)
-		get_tree().quit(1)
 ```
 
 ---
@@ -14189,6 +15754,637 @@ func _test_4_default_reset_shipdata_preview_and_designer_spec() -> void:
 
 ---
 
+## `tests/verify_m1_8.gd`
+
+```gdscript
+extends Node
+
+## Automated Headless Verification Suite for Milestone 1.8:
+## 1. Group WAIT Fix: mixed wait_for_stragglers -> "WAIT MIX", click WAIT -> ALL false ("NO WAIT"),
+##    and GroupAnchor.is_group_waiting_for_stragglers() == false.
+## 2. Carrier Class & ShipDataRegistry Integration (tier 4, 72 px/s = 144 km/s, is_carrier == true,
+##    custom_ships auto-discovery, FleetSetupPopup spawns Carrier Squadron cleanly).
+## 3. Hybrid Air Wing Sub-Menu & Group Aggregation (2 Carrier Squadrons -> AIR WINGS enabled,
+##    AirWingPanel opens above NavBar without hiding main Unit Cards 1-10, hides Arrow Pad,
+##    aggregates Wing Cards from BOTH Squadrons).
+## 4. Wing Orders & Strike Craft Layer Isolation (CAP, STRIKE toward DummyTarget, INTERCEPT,
+##    RECALL; 1x & 3x SimulationClock; 520 km/s Fighter / 420 km/s Bomber; ZERO Ship underpass
+##    triggered even flying directly over Ships; RECALL docks cleanly back to DOCKED).
+## 5. Non-Regression & Clean Teardown.
+
+const BATTLE_SECTOR_SCENE: PackedScene = preload("res://scenes/sector/BattleSector.tscn")
+
+var _failures: Array[String] = []
+
+
+func _ready() -> void:
+	call_deferred("_run_all_tests")
+
+
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		_failures.append(msg)
+		print("[FAIL] %s" % msg)
+
+
+func _run_all_tests() -> void:
+	print("=== Milestone 1.8 Headless Verification Start ===")
+	SimulationClock.set_time_scale(SimulationClock.SPEED_NORMAL)
+
+	await _test_1_group_wait_fix()
+	await _test_2_carrier_class_and_registry()
+	await _test_3_air_wing_submenu_and_group_aggregation()
+	await _test_4_wing_orders_and_layer_isolation()
+
+	SimulationClock.set_time_scale(SimulationClock.SPEED_NORMAL)
+	if _failures.is_empty():
+		print("=== ALL MILESTONE 1.8 TESTS PASSED ===")
+		get_tree().quit(0)
+	else:
+		print("=== MILESTONE 1.8 VERIFICATION FAILED (%d failures) ===" % _failures.size())
+		for f: String in _failures:
+			push_error("FAIL: %s" % f)
+		get_tree().quit(1)
+
+
+func _spawn_sector() -> BattleSector:
+	var sector: BattleSector = BATTLE_SECTOR_SCENE.instantiate() as BattleSector
+	add_child(sector)
+	return sector
+
+
+func _cleanup_sector(sector: BattleSector) -> void:
+	if sector != null and is_instance_valid(sector):
+		sector.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _step_physics_frames(count: int) -> void:
+	for _i: int in range(count):
+		await get_tree().physics_frame
+
+
+## TEST 1: Group WAIT ON / WAIT MIX / NO WAIT & GroupAnchor throttling skip
+func _test_1_group_wait_fix() -> void:
+	print("--- Test 1: Group WAIT Fix (Mixed State, Uniform Toggle, GroupAnchor) ---")
+	var sector: BattleSector = _spawn_sector()
+	await get_tree().process_frame
+
+	var sq1: SquadronAnchor = sector.get_squadron_by_id(1)
+	var sq2: SquadronAnchor = sector.get_squadron_by_id(2)
+	var hud: TacticalHUD = sector.tactical_hud
+
+	# Set mixed states: SQ-1 = false, SQ-2 = true
+	CommandBus.issue_wait_toggle_order(1, false)
+	CommandBus.issue_wait_toggle_order(2, true)
+	sector.select_squadron_by_click(1, false)
+	sector.select_squadron_by_click(2, true)
+	await get_tree().process_frame
+
+	_check(not sq1.wait_for_stragglers and sq2.wait_for_stragglers, "T1: Precondition mixed wait states failed")
+	_check(hud.wait_button.text == "WAIT MIX", "T1: Mixed Group must display 'WAIT MIX' (got '%s')" % hud.wait_button.text)
+
+	# Click WAIT -> must set ALL selected Squadrons uniformly to false ("NO WAIT")
+	hud.click_wait_toggle()
+	await get_tree().process_frame
+	_check(not sq1.wait_for_stragglers and not sq2.wait_for_stragglers, "T1: Clicking WAIT MIX must set ALL selected to false")
+	_check(hud.wait_button.text == "NO WAIT", "T1: Uniform false Group must display 'NO WAIT' (got '%s')" % hud.wait_button.text)
+
+	# Issue Group move -> verify GroupAnchor.is_group_waiting_for_stragglers() == false
+	var g_ids: Array[int] = [1, 2]
+	CommandBus.issue_group_move_order(g_ids, Vector2(300.0, 40.0), 0.0, false, false)
+	await get_tree().process_frame
+	_check(not sector.group_anchors.is_empty(), "T1: Expected active GroupAnchor")
+	if not sector.group_anchors.is_empty():
+		var grp: GroupAnchor = sector.group_anchors[0]
+		_check(not grp.is_group_waiting_for_stragglers(), "T1: GroupAnchor.is_group_waiting_for_stragglers() must be false when all members NO WAIT")
+
+	# Click WAIT again -> sets ALL selected back to true ("WAIT ON")
+	hud.click_wait_toggle()
+	await get_tree().process_frame
+	_check(sq1.wait_for_stragglers and sq2.wait_for_stragglers, "T1: Clicking NO WAIT must set ALL selected to true")
+	_check(hud.wait_button.text == "WAIT ON", "T1: Uniform true Group must display 'WAIT ON' (got '%s')" % hud.wait_button.text)
+	if not sector.group_anchors.is_empty():
+		_check(sector.group_anchors[0].is_group_waiting_for_stragglers(), "T1: GroupAnchor.is_group_waiting_for_stragglers() must be true when members WAIT ON")
+
+	await _cleanup_sector(sector)
+
+
+## TEST 2: Carrier Class & Registry Integration + FleetSetupPopup Spawn
+func _test_2_carrier_class_and_registry() -> void:
+	print("--- Test 2: Carrier Class, ShipDataRegistry & FleetSetupPopup Spawn ---")
+	var cv_data: ShipData = load("res://data/carrier.tres") as ShipData
+	_check(cv_data != null, "T2: carrier.tres must load cleanly")
+	if cv_data != null:
+		_check(cv_data.ship_class_name == "Carrier", "T2: ship_class_name must be 'Carrier'")
+		_check(cv_data.ship_size_tier == 4, "T2: Carrier ship_size_tier must be 4")
+		_check(is_equal_approx(cv_data.max_speed, 72.0), "T2: Carrier max_speed must be 72.0 px/s")
+		_check(is_equal_approx(TacticalUnits.px_per_sec_to_km_per_sec(cv_data.max_speed), 144.0), "T2: Carrier max speed must be 144.0 km/s")
+		_check(cv_data.is_carrier and not cv_data.is_combat_ship, "T2: Carrier must have is_carrier=true and is_combat_ship=false")
+		_check(cv_data.fighter_wing_capacity == 2 and cv_data.bomber_wing_capacity == 1, "T2: Carrier capacities must be 2 Fighter + 1 Bomber")
+
+	var defaults: Array[ShipData] = ShipDataRegistry.get_default_ship_datas()
+	_check(defaults.size() == 4 and defaults[3].ship_class_name == "Carrier", "T2: Default ships must be [DD, CA, BB, Carrier]")
+
+	var all_ships: Array[ShipData] = ShipDataRegistry.get_all_ship_datas()
+	var has_carrier: bool = false
+	var custom_count: int = ShipDataRegistry.get_custom_ship_datas().size()
+	for sd: ShipData in all_ships:
+		if sd.ship_class_name == "Carrier":
+			has_carrier = true
+	_check(has_carrier and all_ships.size() == 4 + custom_count, "T2: ShipDataRegistry must include Carrier + all custom_ships (%d custom)" % custom_count)
+
+	# Spawn Carrier Squadron through FleetSetupPopup!
+	var sector: BattleSector = _spawn_sector()
+	await get_tree().process_frame
+	var popup: FleetSetupPopup = sector.fleet_setup_popup
+	popup.open_popup(true)
+	var cv_idx: int = ShipDataRegistry.find_ship_index_by_data(all_ships, cv_data)
+	popup.set_card_name(0, "CV-Group-1")
+	popup.set_card_row(0, 0, cv_idx, "1")
+	popup.add_ship_row_to_card(0, 0, 3) # + 3 Destroyers
+	popup.confirm_setup()
+	await get_tree().process_frame
+
+	_check(sector.squadrons.size() == 1, "T2: FleetSetupPopup must spawn 1 Carrier Squadron")
+	var sq1: SquadronAnchor = sector.get_squadron_by_id(1)
+	_check(sq1 != null and sq1.has_carriers() and sq1.get_carrier_count() == 1, "T2: Spawned Squadron must contain 1 Carrier")
+	_check(sq1.get_air_wings().size() == 3, "T2: 1 Carrier must spawn 3 Air Wings (2 FTR + 1 BMB), got %d" % sq1.get_air_wings().size())
+
+	await _cleanup_sector(sector)
+
+
+## TEST 3: Hybrid Air Wing Sub-Menu & Group Aggregation
+func _test_3_air_wing_submenu_and_group_aggregation() -> void:
+	print("--- Test 3: Hybrid Air Wing Sub-Menu & Multi-Squadron Group Aggregation ---")
+	var sector: BattleSector = _spawn_sector()
+	await get_tree().process_frame
+	var hud: TacticalHUD = sector.tactical_hud
+
+	# Default SQ-1 (12 DD) has no Carriers -> AIR WINGS button must be disabled.
+	sector.select_squadron_by_click(1, false)
+	await get_tree().process_frame
+	_check(hud.air_wings_button.disabled, "T3: AIR WINGS button must be disabled when 0 Carriers selected")
+
+	# Spawn 2 Carrier Squadrons (each 1 Carrier + 2 Destroyers -> 3 Wings each = 6 total Wings)
+	var cv_specs: Array[Dictionary] = [
+		{
+			"name": "CV-1",
+			"spawn_pos": Vector2(-320.0, 40.0),
+			"entries": [
+				{"ship_data": BattleSector.CARRIER_DATA, "quantity": 1},
+				{"ship_data": BattleSector.DESTROYER_DATA, "quantity": 2},
+			],
+		},
+		{
+			"name": "CV-2",
+			"spawn_pos": Vector2(40.0, 40.0),
+			"entries": [
+				{"ship_data": BattleSector.CARRIER_DATA, "quantity": 1},
+				{"ship_data": BattleSector.DESTROYER_DATA, "quantity": 2},
+			],
+		},
+	]
+	sector.spawn_from_setup_specs(cv_specs)
+	await get_tree().process_frame
+
+	# Select Group [1, 2]
+	sector.select_squadron_by_click(1, false)
+	sector.select_squadron_by_click(2, true)
+	await get_tree().process_frame
+
+	_check(not hud.air_wings_button.disabled, "T3: AIR WINGS button must enable when Group has Carriers")
+	_check(hud.air_wings_button.text.contains("(6)"), "T3: AIR WINGS button must show aggregated count (6), got '%s'" % hud.air_wings_button.text)
+
+	hud.open_air_wing_panel()
+	await get_tree().process_frame
+	_check(hud.is_air_wing_panel_open() and hud.air_wing_panel.visible, "T3: AirWingPanel must open")
+	_check(hud.nav_bar_panel.visible and hud.unit_cards_container.visible, "T3: Main NavBar & Unit Cards 1-10 must stay visible while AirWingPanel is open")
+	_check(not hud.arrow_pad_panel.visible, "T3: Arrow Pad must auto-hide while AirWingPanel is open")
+	_check(hud.wing_cards_row.get_child_count() == 6, "T3: AirWingPanel must aggregate all 6 Wing Cards from both Squadrons (got %d)" % hud.wing_cards_row.get_child_count())
+
+	# Closing AirWingPanel restores Arrow Pad.
+	hud.close_air_wing_panel()
+	await get_tree().process_frame
+	_check(not hud.is_air_wing_panel_open() and hud.arrow_pad_panel.visible, "T3: Closing AirWingPanel must restore Arrow Pad")
+
+	await _cleanup_sector(sector)
+
+
+## TEST 4: Wing Orders (CAP, STRIKE, INTERCEPT, RECALL) & Strike Craft Layer Isolation
+func _test_4_wing_orders_and_layer_isolation() -> void:
+	print("--- Test 4: Wing Orders, 1x/3x Speeds, Layer Isolation & Recall Docking ---")
+	var sector: BattleSector = _spawn_sector()
+	await get_tree().process_frame
+	var hud: TacticalHUD = sector.tactical_hud
+
+	# Spawn SQ-1 with 1 Carrier + 2 Battleships + 3 Destroyers directly in flight path
+	var specs: Array[Dictionary] = [
+		{
+			"name": "CV-Strike",
+			"spawn_pos": Vector2(-220.0, 40.0),
+			"entries": [
+				{"ship_data": BattleSector.CARRIER_DATA, "quantity": 1},
+				{"ship_data": BattleSector.BATTLESHIP_DATA, "quantity": 2},
+				{"ship_data": BattleSector.DESTROYER_DATA, "quantity": 3},
+			],
+		}
+	]
+	sector.spawn_from_setup_specs(specs)
+	await get_tree().process_frame
+
+	var sq: SquadronAnchor = sector.get_squadron_by_id(1)
+	var wings: Array[StrikeWingUnit] = sq.get_air_wings()
+	_check(wings.size() == 3, "T4: Expected 3 Wings (2 FTR, 1 BMB)")
+
+	var fighter: StrikeWingUnit = null
+	var bomber: StrikeWingUnit = null
+	for w: StrikeWingUnit in wings:
+		_check(w.current_order == StrikeWingUnit.WingOrder.DOCKED and not w.visible, "T4: Wings must start DOCKED and hidden")
+		_check(w.z_index == 15, "T4: Wings must live on z_index 15 Strike Craft Layer")
+		if w.wing_type == StrikeWingUnit.WingType.FIGHTER and fighter == null:
+			fighter = w
+		elif w.wing_type == StrikeWingUnit.WingType.BOMBER and bomber == null:
+			bomber = w
+
+	_check(fighter != null and bomber != null, "T4: Must have both Fighter and Bomber Wings")
+	if fighter == null or bomber == null:
+		await _cleanup_sector(sector)
+		return
+
+	_check(is_equal_approx(TacticalUnits.px_per_sec_to_km_per_sec(fighter.get_max_speed()), 520.0), "T4: Fighter speed must be 520 km/s")
+	_check(is_equal_approx(TacticalUnits.px_per_sec_to_km_per_sec(bomber.get_max_speed()), 420.0), "T4: Bomber speed must be 420 km/s")
+
+	# Open AirWingPanel and issue CAP via HUD!
+	hud.open_air_wing_panel()
+	hud.select_all_air_wings()
+	hud.click_wing_order_cap()
+	await _step_physics_frames(25)
+
+	_check(fighter.current_order == StrikeWingUnit.WingOrder.CAP and fighter.visible, "T4: CAP must launch Fighter Wing")
+	_check(bomber.current_order == StrikeWingUnit.WingOrder.CAP and bomber.visible, "T4: CAP must launch Bomber Wing")
+
+	# Issue STRIKE toward DummyTarget via BattleSector Wing Right-Click (must NOT move main Ships!)
+	var anchor_before_rc: Vector2 = sq.global_position
+	var dummy: DummyTarget = sector.get_node_or_null("DummyTarget") as DummyTarget
+	var strike_pos: Vector2 = dummy.global_position if dummy != null else Vector2(860.0, 40.0)
+	hud.click_wing_card(bomber.get_instance_id(), false)
+	hud.click_wing_order_strike() # arms STRIKE
+	var handled_rc: bool = sector.handle_wing_right_click_order(strike_pos)
+	_check(handled_rc, "T4: Right-Click while AirWingPanel open must dispatch Wing order")
+	_check(not sq.has_active_order() and sq.global_position.distance_to(anchor_before_rc) < 1.0, "T4: Wing Right-Click must NOT move main Ships")
+	_check(bomber.current_order == StrikeWingUnit.WingOrder.STRIKE, "T4: Bomber must enter STRIKE order")
+
+	# Issue INTERCEPT for Fighter directly across a Battleship's position to verify ZERO Ship underpass!
+	var bb_ship: ShipUnit = null
+	for sh: ShipUnit in sq.ships:
+		if sh.ship_data != null and sh.ship_data.ship_size_tier == 3:
+			bb_ship = sh
+			break
+	var flyover_pos: Vector2 = bb_ship.global_position if bb_ship != null else Vector2(200.0, 40.0)
+	CommandBus.issue_wing_order([fighter.get_instance_id()], StrikeWingUnit.WingOrder.INTERCEPT, flyover_pos, null)
+	_check(fighter.current_order == StrikeWingUnit.WingOrder.INTERCEPT, "T4: Fighter must enter INTERCEPT order")
+
+	# Simulate at 1x then 3x; fly Fighter directly across Battleship and verify ZERO ships enter underpass!
+	var any_ship_underpassed: bool = false
+	SimulationClock.set_time_scale(SimulationClock.SPEED_NORMAL)
+	for _f: int in range(30):
+		await get_tree().physics_frame
+		for sh: ShipUnit in sq.ships:
+			if is_instance_valid(sh) and sh.is_underpassing():
+				any_ship_underpassed = true
+
+	SimulationClock.set_time_scale(SimulationClock.SPEED_FAST)
+	for _f: int in range(30):
+		await get_tree().physics_frame
+		for sh: ShipUnit in sq.ships:
+			if is_instance_valid(sh) and sh.is_underpassing():
+				any_ship_underpassed = true
+
+	_check(fighter.current_speed > 200.0, "T4: Fighter must accelerate near 260 px/s (got %.1f)" % fighter.current_speed)
+	_check(bomber.current_speed > 170.0, "T4: Bomber must accelerate near 210 px/s (got %.1f)" % bomber.current_speed)
+	_check(not any_ship_underpassed, "T4: Wings flying over Ships must NEVER trigger Ship 3-Phase Underpass")
+
+	# RECALL all Wings at 3x speed -> verify they fly home and dock cleanly to DOCKED!
+	hud.select_all_air_wings()
+	hud.click_wing_order_recall()
+	_check(fighter.current_order == StrikeWingUnit.WingOrder.RECALL and bomber.current_order == StrikeWingUnit.WingOrder.RECALL, "T4: Wings must enter RECALL order")
+
+	var docked_all: bool = false
+	for _tick: int in range(180):
+		await get_tree().physics_frame
+		var all_d: bool = true
+		for w: StrikeWingUnit in wings:
+			if w.current_order != StrikeWingUnit.WingOrder.DOCKED:
+				all_d = false
+				break
+		if all_d:
+			docked_all = true
+			break
+
+	_check(docked_all, "T4: RECALL must return all Wings cleanly to DOCKED state on parent Carrier")
+	for w: StrikeWingUnit in wings:
+		_check(not w.visible, "T4: Docked Wing must be hidden after RECALL")
+
+	await _cleanup_sector(sector)
+```
+
+---
+
+## `tests/verify_m1_9.gd`
+
+```gdscript
+extends Node
+
+## Automated Headless Verification Suite for Milestone 1.9 (Millennial Sin: Battlefleet):
+## 1. Tactical Minimap & 1.5x Magnifier (220x220 <-> 330x330, zero Config [v] overlap, click camera pan)
+## 2. Bound Group (GROUP) Unified Formation (Ctrl+1..0 unlocks Line/Column/Wedge/Dispersed (GROUP),
+##    pooling all ships from SQ-1 & SQ-2 into one unified mega-formation)
+## 3. Independent Group Move vs 3 Cohesive Exceptions (default non-unified Group moves independently
+##    at each Squadron's own speed; Alt+Left-Drag+Ctrl rotation, Arrow Pad hold, and (GROUP) move cohesively)
+## 4. Control Polish (R Lock Facing, F & double-tap 1 Focus, wings_must_detour around Asteroid Cluster,
+##    Unit Profile MAX CAP, FrigateV1 440 km/s balance, >= 520px popup spawn spacing, Co-op hooks)
+
+const BATTLE_SECTOR_SCENE: PackedScene = preload("res://scenes/sector/BattleSector.tscn")
+
+var _failures: Array[String] = []
+
+
+func _ready() -> void:
+	call_deferred("_run_all_tests")
+
+
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		_failures.append(msg)
+		print("[FAIL] %s" % msg)
+
+
+func _run_all_tests() -> void:
+	print("=== Milestone 1.9 Headless Verification Start ===")
+	SimulationClock.set_time_scale(SimulationClock.SPEED_NORMAL)
+
+	await _test_1_tactical_minimap_and_magnifier()
+	await _test_2_bound_group_unified_formation()
+	await _test_3_independent_group_move_vs_cohesive_exceptions()
+	await _test_4_control_polish_wing_detour_and_frigate_balance()
+
+	SimulationClock.set_time_scale(SimulationClock.SPEED_NORMAL)
+	if _failures.is_empty():
+		print("=== ALL MILESTONE 1.9 TESTS PASSED ===")
+		get_tree().quit(0)
+	else:
+		print("=== MILESTONE 1.9 VERIFICATION FAILED (%d failures) ===" % _failures.size())
+		for f: String in _failures:
+			push_error("FAIL: %s" % f)
+		get_tree().quit(1)
+
+
+func _spawn_sector() -> BattleSector:
+	var sector: BattleSector = BATTLE_SECTOR_SCENE.instantiate() as BattleSector
+	add_child(sector)
+	return sector
+
+
+func _cleanup_sector(sector: BattleSector) -> void:
+	if sector != null and is_instance_valid(sector):
+		sector.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _step_physics_frames(count: int) -> void:
+	for _i: int in range(count):
+		await get_tree().physics_frame
+
+
+## TEST 1: Tactical Minimap, 1.5x Magnifier, Zero Overlap & Camera Pan
+func _test_1_tactical_minimap_and_magnifier() -> void:
+	print("--- Test 1: Tactical Minimap, 1.5x Magnifier & Zero Config Overlap ---")
+	var sector: BattleSector = _spawn_sector()
+	await get_tree().process_frame
+	var hud: TacticalHUD = sector.tactical_hud
+
+	_check(hud.tactical_minimap != null and hud.minimap_container != null, "T1: TacticalMinimap must exist in TacticalHUD")
+	var w_1x: float = hud.minimap_container.offset_right - hud.minimap_container.offset_left
+	var h_1x: float = hud.minimap_container.offset_bottom - hud.minimap_container.offset_top
+	_check(is_equal_approx(w_1x, 220.0) and is_equal_approx(h_1x, 220.0), "T1: Default minimap must be 220x220 (got %.0fx%.0f)" % [w_1x, h_1x])
+	_check(hud.sandbox_config_anchor.offset_right < hud.minimap_container.offset_left, "T1: Config [v] must NOT overlap Minimap at 1.0x")
+
+	hud.toggle_minimap_magnify()
+	await get_tree().process_frame
+	var w_15x: float = hud.minimap_container.offset_right - hud.minimap_container.offset_left
+	var h_15x: float = hud.minimap_container.offset_bottom - hud.minimap_container.offset_top
+	_check(hud.is_minimap_magnified() and is_equal_approx(w_15x, 330.0) and is_equal_approx(h_15x, 330.0), "T1: Magnified minimap must be 330x330 (got %.0fx%.0f)" % [w_15x, h_15x])
+	_check(hud.sandbox_config_anchor.offset_right < hud.minimap_container.offset_left, "T1: Config [v] must NOT overlap Minimap at 1.5x")
+
+	# Click inside minimap -> CameraRig._target_position must pan toward clicked world position.
+	var clicked_world: Vector2 = hud.tactical_minimap.click_minimap_left(Vector2(280.0, 60.0))
+	_check(sector.camera_rig._target_position.distance_to(clicked_world) < 2.0, "T1: Left-clicking Minimap must update CameraRig._target_position")
+
+	hud.toggle_minimap_magnify()
+	_check(not hud.is_minimap_magnified(), "T1: Second toggle must restore 1.0x minimap")
+	await _cleanup_sector(sector)
+
+
+## TEST 2: Bound Custom Group (GROUP) Unified Mega-Formation
+func _test_2_bound_group_unified_formation() -> void:
+	print("--- Test 2: Bound Custom Group (GROUP) Unified Mega-Formation ---")
+	var sector: BattleSector = _spawn_sector()
+	await get_tree().process_frame
+	var hud: TacticalHUD = sector.tactical_hud
+
+	# Select [1, 2] without binding -> must NOT be bound group yet.
+	sector.select_squadron_by_click(1, false)
+	sector.select_squadron_by_click(2, true)
+	_check(not sector.is_selection_bound_group(), "T2: Unbound Group must report is_selection_bound_group() == false")
+
+	# Bind [1, 2] to Ctrl+1
+	sector.handle_number_hotkey(1, true, false, false)
+	_check(sector.is_selection_bound_group(), "T2: Ctrl+1 bound Group must report is_selection_bound_group() == true")
+
+	# Open FORMATION Sub-Menu -> verify all 4 (GROUP) options exist!
+	hud.toggle_submenu("formation", hud.formation_button)
+	await get_tree().process_frame
+	var labels: Array[String] = []
+	for child: Node in hud.submenu_row.get_children():
+		if child is Button:
+			labels.append((child as Button).text)
+	for req: String in ["Line (GROUP)", "Column (GROUP)", "Wedge (GROUP)", "Dispersed (GROUP)"]:
+		_check(labels.has(req), "T2: Formation Sub-Menu missing '%s' (found: %s)" % [req, str(labels)])
+
+	# Issue Line (GROUP) unified formation
+	CommandBus.issue_group_unified_formation_order([1, 2], CommandBus.FormationType.LINE)
+	await _step_physics_frames(10)
+
+	var sq1: SquadronAnchor = sector.get_squadron_by_id(1)
+	var sq2: SquadronAnchor = sector.get_squadron_by_id(2)
+	var ugrp: GroupAnchor = sector.get_active_unified_group_for_selection([sq1, sq2])
+	_check(ugrp != null and ugrp.is_unified_formation, "T2: Line (GROUP) must activate persistent unified GroupAnchor")
+	_check(sq1.is_unified_group_slots_active() and sq2.is_unified_group_slots_active(), "T2: Both SQ-1 & SQ-2 must be in unified slot mode")
+	var expected_pooled: int = sq1.get_alive_ship_count() + sq2.get_alive_ship_count()
+	_check(ugrp != null and ugrp._unified_ship_offsets.size() == expected_pooled, "T2: Unified GroupAnchor must pool all %d ships (got %d)" % [expected_pooled, ugrp._unified_ship_offsets.size() if ugrp != null else 0])
+
+	await _cleanup_sector(sector)
+
+
+## TEST 3: Independent Group Move vs 3 Cohesive Exceptions
+func _test_3_independent_group_move_vs_cohesive_exceptions() -> void:
+	print("--- Test 3: Independent Group Move vs 3 Cohesive Exceptions ---")
+	var sector: BattleSector = _spawn_sector()
+	await get_tree().process_frame
+
+	# Spawn SQ-1 (6 fast Destroyers: 320 km/s) and SQ-2 (2 slow Carriers: 144 km/s)
+	var specs: Array[Dictionary] = [
+		{
+			"name": "Fast-DD",
+			"spawn_pos": Vector2(-500.0, -100.0),
+			"entries": [{"ship_data": BattleSector.DESTROYER_DATA, "quantity": 6}],
+		},
+		{
+			"name": "Slow-CV",
+			"spawn_pos": Vector2(-500.0, 220.0),
+			"entries": [{"ship_data": BattleSector.CARRIER_DATA, "quantity": 2}],
+		},
+	]
+	sector.spawn_from_setup_specs(specs)
+	await get_tree().process_frame
+
+	var sq1: SquadronAnchor = sector.get_squadron_by_id(1)
+	var sq2: SquadronAnchor = sector.get_squadron_by_id(2)
+	sector.select_squadron_by_click(1, false)
+	sector.select_squadron_by_click(2, true)
+
+	# 1. Default Non-Unified Group Right-Click Move -> MUST move independently (fast DD outpaces slow CV!)
+	var start_x1: float = sq1.global_position.x
+	var start_x2: float = sq2.global_position.x
+	sector.handle_right_click_order(Vector2(1800.0, 60.0), Vector2(1900.0, 60.0), false)
+	_check(sector.group_anchors.is_empty(), "T3: Default non-unified Group Right-Click must NOT bind a slow cohesive GroupAnchor")
+
+	SimulationClock.set_time_scale(SimulationClock.SPEED_FAST)
+	await _step_physics_frames(55)
+	var dx1: float = sq1.global_position.x - start_x1
+	var dx2: float = sq2.global_position.x - start_x2
+	_check(dx1 > dx2 * 1.35, "T3: Fast Destroyer SQ-1 must outpace slow Carrier SQ-2 independently (dx1=%.1f, dx2=%.1f)" % [dx1, dx2])
+
+	# 2. Exception 3: Alt + Left-Drag (+ Ctrl rotation) -> MUST move cohesively via GroupAnchor
+	SimulationClock.set_time_scale(SimulationClock.SPEED_NORMAL)
+	sector.begin_formation_drag_at(Vector2(0.0, 0.0))
+	sector.update_formation_drag_at(Vector2(260.0, 80.0), false)
+	sector.update_formation_drag_at(Vector2(340.0, 80.0), true) # Ctrl rotation delta
+	var committed_drag: bool = sector.commit_formation_drag(false)
+	_check(committed_drag and not sector.group_anchors.is_empty(), "T3: Alt+Ctrl+Left-Drag must commit cohesive GroupAnchor move")
+
+	# 3. Exception 2: Arrow Pad Hold moves both Squadrons cohesively by equal displacement
+	var p1_before: Vector2 = sq1.global_position
+	var p2_before: Vector2 = sq2.global_position
+	sector.begin_arrow_pad_hold(Vector2(1.0, 0.0), 0.0)
+	sector.step_arrow_pad_hold(0.5)
+	sector.end_arrow_pad_hold(false)
+	var step1: Vector2 = sq1.global_position - p1_before
+	var step2: Vector2 = sq2.global_position - p2_before
+	_check(step1.length() > 8.0 and step1.distance_to(step2) < 2.0, "T3: Arrow Pad hold must move Group cohesively by equal step")
+
+	# 4. Exception 1: Bound Group with (GROUP) formation moves cohesively on Right-Click!
+	sector.handle_number_hotkey(2, true, false, false)
+	CommandBus.issue_group_unified_formation_order([1, 2], CommandBus.FormationType.WEDGE)
+	await _step_physics_frames(4)
+	sector.handle_right_click_order(Vector2(1200.0, 100.0), Vector2(1300.0, 100.0), false)
+	var active_ugrp: GroupAnchor = sector.get_active_unified_group_for_selection([sq1, sq2])
+	_check(active_ugrp != null and active_ugrp._is_moving, "T3: Bound Group with (GROUP) formation must move cohesively via GroupAnchor")
+
+	await _cleanup_sector(sector)
+
+
+## TEST 4: Control Polish (R, F/Double-Tap, wings_must_detour, MAX CAP, FrigateV1, >=520px spacing, Co-op Hooks)
+func _test_4_control_polish_wing_detour_and_frigate_balance() -> void:
+	print("--- Test 4: Control Polish, Wing Detour, MAX CAP, FrigateV1 & Co-op Hooks ---")
+	_check(InputMap.has_action("focus_selected"), "T4: InputMap must define focus_selected (F)")
+	_check(InputMap.has_action("toggle_lock_facing"), "T4: InputMap must define toggle_lock_facing (R)")
+
+	# Verify FrigateV1.tres balanced stats (440 km/s, armor 40, visual_scale 0.80, avoid 40).
+	var frig: ShipData = load("res://data/custom_ships/FrigateV1.tres") as ShipData
+	_check(frig != null, "T4: FrigateV1.tres must load cleanly")
+	if frig != null:
+		_check(is_equal_approx(frig.max_speed, 220.0) and is_equal_approx(TacticalUnits.px_per_sec_to_km_per_sec(frig.max_speed), 440.0), "T4: FrigateV1 must be 220 px/s = 440 km/s")
+		_check(is_equal_approx(frig.armor_rating, 40.0) and is_equal_approx(frig.visual_scale, 0.80), "T4: FrigateV1 armor=40 and visual_scale=0.80")
+
+	# Verify ObstacleData.wings_must_detour flags.
+	var obs_circle_data: ObstacleData = load("res://data/obstacle_circle.tres") as ObstacleData
+	var obs_square_data: ObstacleData = load("res://data/obstacle_square.tres") as ObstacleData
+	var obs_tri_data: ObstacleData = load("res://data/obstacle_triangle.tres") as ObstacleData
+	_check(obs_circle_data != null and obs_circle_data.wings_must_detour, "T4: Asteroid Cluster must have wings_must_detour == true")
+	_check(obs_square_data != null and obs_square_data.wings_must_detour, "T4: Debris Reef must have wings_must_detour == true")
+	_check(obs_tri_data != null and not obs_tri_data.wings_must_detour, "T4: Ion Shoal must have wings_must_detour == false")
+
+	var sector: BattleSector = _spawn_sector()
+	await get_tree().process_frame
+	var hud: TacticalHUD = sector.tactical_hud
+
+	# Verify Unit Profile MAX CAP readout & Co-op hooks.
+	var sq1: SquadronAnchor = sector.get_squadron_by_id(1)
+	_check(hud.profile_max_cap_label.text.contains("MAX CAP:") and hud.profile_max_cap_label.text.contains("km/s"), "T4: Unit Profile must display MAX CAP in km/s (got '%s')" % hud.profile_max_cap_label.text)
+	_check(CommandBus.active_battle_id == 0 and sq1.battle_id == 0 and sq1.owner_peer_id == 1 and sq1.controller_peer_id == 1, "T4: Co-op instance hooks must default cleanly")
+
+	# Verify R hotkey toggle_lock_facing_on_selected()
+	_check(not sq1.lock_facing, "T4: SQ-1 lock_facing starts false")
+	sector.toggle_lock_facing_on_selected()
+	_check(sq1.lock_facing, "T4: toggle_lock_facing_on_selected() must turn lock_facing ON")
+	sector.toggle_lock_facing_on_selected()
+	_check(not sq1.lock_facing, "T4: second toggle must turn lock_facing OFF")
+
+	# Verify F focus_camera_on_selection() & double-tap 1
+	sector.camera_rig.focus_world_position(Vector2(2000.0, 2000.0))
+	sector.handle_number_hotkey(1, false, false, false)
+	sector.handle_number_hotkey(1, false, false, false) # double-tap within 350ms
+	var expected_fs: Vector2 = sq1.flagship.global_position
+	_check(sector.camera_rig._target_position.distance_to(expected_fs) < 2.0, "T4: Double-tap 1 must focus CameraRig on SQ-1 Flagship")
+
+	# Verify StrikeWingUnit detours around Asteroid Cluster (ObstacleCircle at 520, 380, r=115).
+	var cv_specs: Array[Dictionary] = [
+		{
+			"name": "CV-Detour",
+			"spawn_pos": Vector2(180.0, 380.0),
+			"entries": [{"ship_data": BattleSector.CARRIER_DATA, "quantity": 1}],
+		}
+	]
+	sector.spawn_from_setup_specs(cv_specs)
+	await get_tree().process_frame
+	var cv_sq: SquadronAnchor = sector.get_squadron_by_id(1)
+	var wing: StrikeWingUnit = cv_sq.get_air_wings()[0]
+	var obs_circle: SectorObstacle = sector.get_node_or_null("ObstacleCircle") as SectorObstacle
+	_check(obs_circle != null, "T4: ObstacleCircle must exist in BattleSector")
+
+	CommandBus.issue_wing_order([wing.get_instance_id()], StrikeWingUnit.WingOrder.INTERCEPT, Vector2(920.0, 380.0), null)
+	SimulationClock.set_time_scale(SimulationClock.SPEED_FAST)
+	var penetrated_core: bool = false
+	var deflected_laterally: bool = false
+	for _t: int in range(60):
+		await get_tree().physics_frame
+		if obs_circle != null and obs_circle.is_point_inside(wing.global_position, 0.0):
+			penetrated_core = true
+		if absf(wing.global_position.y - 380.0) > 60.0:
+			deflected_laterally = true
+	_check(not penetrated_core and deflected_laterally, "T4: StrikeWingUnit must detour cleanly around Asteroid Cluster (penetrated=%s, deflected=%s)" % [str(penetrated_core), str(deflected_laterally)])
+
+	# Verify >= 520 px default spacing when spawning 5 Squadrons via FleetSetupPopup specs.
+	var five_specs: Array[Dictionary] = []
+	for k: int in range(5):
+		five_specs.append({"name": "SQ-%d" % (k + 1), "entries": [{"ship_data": BattleSector.DESTROYER_DATA, "quantity": 4}]})
+	sector.spawn_from_setup_specs(five_specs)
+	await get_tree().process_frame
+	var min_sq_dist: float = INF
+	for i: int in range(sector.squadrons.size()):
+		for j: int in range(i + 1, sector.squadrons.size()):
+			min_sq_dist = minf(min_sq_dist, sector.squadrons[i].global_position.distance_to(sector.squadrons[j].global_position))
+	_check(min_sq_dist >= 520.0, "T4: 5 spawned Squadrons must have >= 520 px spacing (min=%.1f)" % min_sq_dist)
+
+	await _cleanup_sector(sector)
+```
+
+---
+
 ## `scenes/sector/BattleSector.tscn`
 
 ```ini
@@ -14203,9 +16399,9 @@ func _test_4_default_reset_shipdata_preview_and_designer_spec() -> void:
 [ext_resource type="Resource" path="res://data/obstacle_circle.tres" id="11_obs_circle"]
 [ext_resource type="PackedScene" path="res://scenes/sector/DummyTarget.tscn" id="13_dummy_target"]
 [ext_resource type="PackedScene" path="res://scenes/ui/MainMenu.tscn" id="14_main_menu"]
-[ext_resource type="PackedScene" path="res://scenes/ui/FleetSetupPopup.tscn" id="17_fleet_setup_popup"]
 [ext_resource type="Script" uid="uid://w1tob4w6c4ka" path="res://data/ShipGroupEntry.gd" id="15_ship_group_entry"]
 [ext_resource type="Script" uid="uid://bvm2817612shn" path="res://data/SquadronSetupConfig.gd" id="16_squadron_setup_cfg"]
+[ext_resource type="PackedScene" path="res://scenes/ui/FleetSetupPopup.tscn" id="17_fleet_setup_popup"]
 
 [sub_resource type="Resource" id="ShipGroupEntry_sq1_dd"]
 script = ExtResource("15_ship_group_entry")
@@ -14280,7 +16476,7 @@ patrol_enabled = true
 
 [node name="MainMenu" parent="." unique_id=154513869 instance=ExtResource("14_main_menu")]
 
-[node name="FleetSetupPopup" parent="." instance=ExtResource("17_fleet_setup_popup")]
+[node name="FleetSetupPopup" parent="." unique_id=597901322 instance=ExtResource("17_fleet_setup_popup")]
 ```
 
 ---
@@ -14553,7 +16749,7 @@ theme_override_constants/separation = 12
 [node name="TitleLabel" type="Label" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]
 layout_mode = 2
 mouse_filter = 0
-text = "SPACE FLEET RTT"
+text = "MILLENNIAL SIN: BATTLEFLEET"
 horizontal_alignment = 1
 
 [node name="SubtitleLabel" type="Label" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]
@@ -14640,6 +16836,7 @@ text = "Back"
 
 [ext_resource type="Script" uid="uid://dt6qpnyf0iylt" path="res://scenes/ui/TacticalHUD.gd" id="1_tactical_hud"]
 [ext_resource type="Theme" path="res://assets/themes/tactical_ui_theme.tres" id="2_tactical_theme"]
+[ext_resource type="Script" path="res://scenes/ui/TacticalMinimap.gd" id="3_tactical_minimap"]
 
 [node name="TacticalHUD" type="CanvasLayer" unique_id=1623380123]
 layer = 10
@@ -14771,6 +16968,14 @@ tooltip_text = "Toggle Pass-Through Obstacles & Friendlies (OFF = Detour, ON = C
 focus_mode = 0
 text = "AVOID"
 
+[node name="AirWingsButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow"]
+custom_minimum_size = Vector2(102, 38)
+layout_mode = 2
+tooltip_text = "Open Hybrid Air Wings Control Panel (requires 1+ Carrier in selected Squadron/Group)"
+focus_mode = 0
+disabled = true
+text = "AIR WINGS"
+
 [node name="TimeSep" type="VSeparator" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow"]
 layout_mode = 2
 mouse_filter = 0
@@ -14829,6 +17034,102 @@ theme_override_constants/margin_bottom = 6
 layout_mode = 2
 mouse_filter = 0
 theme_override_constants/separation = 6
+
+[node name="AirWingPanel" type="PanelContainer" parent="RootControl"]
+visible = false
+z_index = 5
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -450.0
+offset_top = -302.0
+offset_right = 450.0
+offset_bottom = -204.0
+grow_horizontal = 2
+grow_vertical = 0
+scale = Vector2(0.85, 0.85)
+mouse_filter = 0
+
+[node name="AirWingMargin" type="MarginContainer" parent="RootControl/AirWingPanel"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="AirWingHBox" type="HBoxContainer" parent="RootControl/AirWingPanel/AirWingMargin"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 8
+
+[node name="AllWingsButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox"]
+custom_minimum_size = Vector2(68, 62)
+layout_mode = 2
+tooltip_text = "Select ALL Fighter & Bomber Wings across the selected Squadron/Group"
+focus_mode = 0
+text = "ALL
+WINGS"
+
+[node name="WingCardsScroll" type="ScrollContainer" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox"]
+custom_minimum_size = Vector2(440, 68)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+vertical_scroll_mode = 0
+
+[node name="WingCardsRow" type="HBoxContainer" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingCardsScroll"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="WingSep" type="VSeparator" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="WingOrdersRow" type="HBoxContainer" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="WingCapButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(68, 62)
+layout_mode = 2
+tooltip_text = "CAP: Launch & orbit parent Carrier on Combat Air Patrol"
+focus_mode = 0
+text = "CAP"
+
+[node name="WingInterceptButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(86, 62)
+layout_mode = 2
+tooltip_text = "INTERCEPT: Pursue target Wings/area (locks target or Right-Click map)"
+focus_mode = 0
+text = "INTERCEPT"
+
+[node name="WingStrikeButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(76, 62)
+layout_mode = 2
+tooltip_text = "STRIKE: High-speed attack run on target Ship/Object (locks target or Right-Click map)"
+focus_mode = 0
+text = "STRIKE"
+
+[node name="WingRecallButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(74, 62)
+layout_mode = 2
+tooltip_text = "RECALL: Return selected Wings to parent Carrier bay (DOCKED)"
+focus_mode = 0
+text = "RECALL"
+
+[node name="WingCloseButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(30, 62)
+layout_mode = 2
+tooltip_text = "Close Air Wings Panel"
+focus_mode = 0
+text = "X"
 
 [node name="ArrowPadPanel" type="PanelContainer" parent="RootControl" unique_id=741377953]
 layout_mode = 1
@@ -15012,6 +17313,11 @@ layout_mode = 2
 mouse_filter = 0
 text = "AVG SPEED: 0.0 km/s"
 
+[node name="ProfileMaxCapLabel" type="Label" parent="RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox"]
+layout_mode = 2
+mouse_filter = 0
+text = "MAX CAP: 0.0 km/s"
+
 [node name="ProfileRosterLabel" type="Label" parent="RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox"]
 layout_mode = 2
 mouse_filter = 0
@@ -15022,14 +17328,41 @@ visible = false
 layout_mode = 2
 mouse_filter = 0
 
+[node name="MinimapContainer" type="PanelContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -232.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = 232.0
+grow_horizontal = 0
+mouse_filter = 0
+
+[node name="TacticalMinimap" type="Control" parent="RootControl/MinimapContainer"]
+layout_mode = 2
+mouse_filter = 0
+script = ExtResource("3_tactical_minimap")
+
+[node name="MinimapMagnifyButton" type="Button" parent="RootControl/MinimapContainer/TacticalMinimap"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 6.0
+offset_right = 56.0
+offset_bottom = 30.0
+tooltip_text = "Toggle Tactical Minimap Size (1.0x / 1.5x)"
+focus_mode = 0
+text = "1.5x"
+
 [node name="SandboxConfigAnchor" type="MarginContainer" parent="RootControl" unique_id=91087565]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -330.0
+offset_left = -564.0
 offset_top = 12.0
-offset_right = -12.0
+offset_right = -246.0
 offset_bottom = 520.0
 grow_horizontal = 0
 mouse_filter = 2
@@ -15247,6 +17580,34 @@ layout_mode = 2
 focus_mode = 0
 text = "+1"
 
+[node name="CarrierRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 4
+
+[node name="Label" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+text = "Carriers"
+
+[node name="CvDecBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow"]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "-1"
+
+[node name="CarrierSpin" type="SpinBox" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow"]
+custom_minimum_size = Vector2(72, 26)
+layout_mode = 2
+max_value = 6.0
+
+[node name="CvIncBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow"]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "+1"
+
 [node name="ApplyRosterButton" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=1727097409]
 custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
@@ -15349,6 +17710,21 @@ visible = false
 script = ExtResource("1_squadron_anchor")
 ship_scene = ExtResource("2_ship_unit")
 default_ship_data = ExtResource("3_destroyer_data")
+```
+
+---
+
+## `scenes/units/StrikeWingUnit.tscn`
+
+```ini
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/units/StrikeWingUnit.gd" id="1_strike_wing"]
+
+[node name="StrikeWingUnit" type="Node2D"]
+top_level = true
+z_index = 15
+script = ExtResource("1_strike_wing")
 ```
 
 ---

@@ -1,4 +1,4 @@
-# Game Design Document (GDD v1.5) — Space Fleet RTT (Godot 4)
+# Game Design Document (GDD v1.7) — Millennial Sin: Battlefleet (Godot 4)
 
 ## 1. ข้อมูลพื้นฐานและแนวคิดหลัก (Core Concept & Scope)
 * **แนวเกม (Genre):** Real-Time Tactics (RTT) — PvE รองรับการต่อยอดเป็น **Host-Authoritative Co-op Multiplayer (Minecraft Server Baseline)**
@@ -98,9 +98,9 @@
 | :---: | :--- | :--- | :---: |
 | **1** | **M1.0–1.7d** | Core Formation & Movement Sandbox: `CommandBus`, Kinematic Ghost Anchor, 3 Ship Classes (DD/CA/BB), `SpatialHashGrid`, 3-Phase Underpass, Port/Starboard Group Engine, 2-Row NavBar, Doctrines, Lock Facing + `DummyTarget`, 5s Arrow Pad, `SimulationClock` + Co-op Votes, RTS Controls (`Alt+Drag`, `Shift+Queue`, `Backspace`), `Unit Profile` + `StatModifierPipeline` | เสร็จสมบูรณ์ |
 | **2** | **M1.7e + Hotfix** | `TacticalUnits` (`1 px = 2 km`, `km/s`), Audit Polish (EMA/Deadband Speed, Rel-Vel Lookahead, Wide-Arc Detour, Group Queue-Tail), `MainMenu` (`ESC` + Temporary Keybinding), `tactical_ui_theme.tres`, `SpriteHitboxGenerator`, **F5 Pre-Battle Fleet Setup Popup + Default/Custom Reset**, **Modular `Object Designer` Plugin Template** (`Ships` / `Obstacles` + `Weapons`/`Wings`/`Traits` templates) & GitHub Sync | **เสร็จสมบูรณ์** |
-| **3** | **M1.8** | **Carrier Class & Hybrid `Fighter Wings` / `Bomber Wings` Control:** Independent Strike Craft Layer, Launch/Recall/Orbit/Intercept orders & Sub-Menu above Navigation Bar | ถัดไป |
-| **4** | **M1.9** | **Folder/Code Refactor & Freeze:** `CODEBASE_GUIDE.md`, cleanup legacy `m1_5/m1_6` tests, In-Game Dev Tool Foundation, Multi-Instance Co-op Hooks (`battle_id`, `owner/controller_peer_id`, separated `traverse_speed` vs `combat_speed`), & **Golden Backup / Git Tag Freeze** before M2 | แผนงาน |
-| **5** | **M2.1** | **Tactical Combat Foundation:** Reactor & Heat/Overheat Economy, Coaxial vs Turret Firing Arcs, Centralized `ProjectileManager`, Energy Weapons & Deflector Shield | แผนงาน |
+| **3** | **M1.8** | **Carrier Class & Hybrid `Fighter Wings` / `Bomber Wings` Control:** Independent Strike Craft Layer (`z_index = 15`), `CAP` / `INTERCEPT` / `STRIKE` / `RECALL` orders, Group `WAIT MIX` fix & `AirWingPanel` Sub-Menu above Navigation Bar | **เสร็จสมบูรณ์** |
+| **4** | **M1.9** | **Tactical Minimap, Bound-Group Formations, Control Polish & Golden Freeze:** Top-Right `TacticalMinimap` (`1.5x` Magnifier), Bound Custom Group `(GROUP)` Unified Mega-Formations (`Line/Column/Wedge/Dispersed (GROUP)`), Independent Group Move (with 3 Cohesive Exceptions), `Alt+Ctrl+Drag` Rotation, `F` / Double-Tap Camera Focus, `R` Lock Facing, Direct Wing Click + `wings_must_detour`, `Unit Profile` `MAX CAP`, `FrigateV1` Balance, `CODEBASE_GUIDE.md`, Co-op Instance Hooks & **Golden Freeze (`Millennial Sin: Battlefleet`)** | **เสร็จสมบูรณ์** |
+| **5** | **M2.1** | **Tactical Combat Foundation:** Reactor & Heat/Overheat Economy, Coaxial vs Turret Firing Arcs, Centralized `ProjectileManager`, Energy Weapons & Deflector Shield | ถัดไป |
 | **6** | **M2.2** | **Decisive Weapons & Active Defense:** Kinetic & Missile Ballistics (100% Deflector Bypass), Point-Defense (PD) Priority, Auto + 4-Directional Manual Phase Shield (*Brace for Impact*) | แผนงาน |
 | **7** | **M2.3** | **Evasion, Underpass Combat & Wings Combat:** Evasion Token + Pass-Through Chain, 0.0–0.5s Dive Reset rules, 6-Step Layered Damage Pipeline completion & `Fighter`/`Bomber Wings` Combat Loop | แผนงาน |
 | **8** | **M3.1** | **Strategy Map Dual-Space Foundation:** 64-bit Dual-Space Sector Map, `Task Force` traversal (`traverse_speed`), Engagement Bubble, Reinforcement Countdown & Pursuit Stack | แผนงาน |

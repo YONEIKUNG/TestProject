@@ -92,6 +92,16 @@ var underpass_speed_ratio: float:
 ## Seconds required to regenerate one Evasion Token charge (Milestone 2).
 @export_range(0.5, 30.0, 0.5) var evasion_cooldown_sec: float = 5.0
 
+@export_group("Carrier & Air Wings")
+## Marks this hull as a Carrier capable of launching independent Fighter & Bomber Wings.
+@export var is_carrier: bool = false
+## Number of Fighter Wings carried in this Carrier's hangar bay (0-6).
+@export_range(0, 6, 1) var fighter_wing_capacity: int = 0
+## Number of Bomber Wings carried in this Carrier's hangar bay (0-6).
+@export_range(0, 6, 1) var bomber_wing_capacity: int = 0
+## Number of individual strike craft rendered per launched Wing cluster (1-8).
+@export_range(1, 8, 1) var craft_per_wing: int = 4
+
 @export_group("Visuals")
 ## Optional 2D hull texture (+X bow facing right). When assigned, SpriteHitboxGenerator auto-builds the hull polygon.
 @export var hull_sprite: Texture2D = null

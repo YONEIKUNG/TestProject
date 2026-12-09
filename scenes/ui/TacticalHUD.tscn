@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://dt6qpnyf0iylt" path="res://scenes/ui/TacticalHUD.gd" id="1_tactical_hud"]
 [ext_resource type="Theme" path="res://assets/themes/tactical_ui_theme.tres" id="2_tactical_theme"]
+[ext_resource type="Script" path="res://scenes/ui/TacticalMinimap.gd" id="3_tactical_minimap"]
 
 [node name="TacticalHUD" type="CanvasLayer" unique_id=1623380123]
 layer = 10
@@ -133,6 +134,14 @@ tooltip_text = "Toggle Pass-Through Obstacles & Friendlies (OFF = Detour, ON = C
 focus_mode = 0
 text = "AVOID"
 
+[node name="AirWingsButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow"]
+custom_minimum_size = Vector2(102, 38)
+layout_mode = 2
+tooltip_text = "Open Hybrid Air Wings Control Panel (requires 1+ Carrier in selected Squadron/Group)"
+focus_mode = 0
+disabled = true
+text = "AIR WINGS"
+
 [node name="TimeSep" type="VSeparator" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow"]
 layout_mode = 2
 mouse_filter = 0
@@ -191,6 +200,102 @@ theme_override_constants/margin_bottom = 6
 layout_mode = 2
 mouse_filter = 0
 theme_override_constants/separation = 6
+
+[node name="AirWingPanel" type="PanelContainer" parent="RootControl"]
+visible = false
+z_index = 5
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -450.0
+offset_top = -302.0
+offset_right = 450.0
+offset_bottom = -204.0
+grow_horizontal = 2
+grow_vertical = 0
+scale = Vector2(0.85, 0.85)
+mouse_filter = 0
+
+[node name="AirWingMargin" type="MarginContainer" parent="RootControl/AirWingPanel"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="AirWingHBox" type="HBoxContainer" parent="RootControl/AirWingPanel/AirWingMargin"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 8
+
+[node name="AllWingsButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox"]
+custom_minimum_size = Vector2(68, 62)
+layout_mode = 2
+tooltip_text = "Select ALL Fighter & Bomber Wings across the selected Squadron/Group"
+focus_mode = 0
+text = "ALL
+WINGS"
+
+[node name="WingCardsScroll" type="ScrollContainer" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox"]
+custom_minimum_size = Vector2(440, 68)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+vertical_scroll_mode = 0
+
+[node name="WingCardsRow" type="HBoxContainer" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingCardsScroll"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="WingSep" type="VSeparator" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="WingOrdersRow" type="HBoxContainer" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="WingCapButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(68, 62)
+layout_mode = 2
+tooltip_text = "CAP: Launch & orbit parent Carrier on Combat Air Patrol"
+focus_mode = 0
+text = "CAP"
+
+[node name="WingInterceptButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(86, 62)
+layout_mode = 2
+tooltip_text = "INTERCEPT: Pursue target Wings/area (locks target or Right-Click map)"
+focus_mode = 0
+text = "INTERCEPT"
+
+[node name="WingStrikeButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(76, 62)
+layout_mode = 2
+tooltip_text = "STRIKE: High-speed attack run on target Ship/Object (locks target or Right-Click map)"
+focus_mode = 0
+text = "STRIKE"
+
+[node name="WingRecallButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(74, 62)
+layout_mode = 2
+tooltip_text = "RECALL: Return selected Wings to parent Carrier bay (DOCKED)"
+focus_mode = 0
+text = "RECALL"
+
+[node name="WingCloseButton" type="Button" parent="RootControl/AirWingPanel/AirWingMargin/AirWingHBox/WingOrdersRow"]
+custom_minimum_size = Vector2(30, 62)
+layout_mode = 2
+tooltip_text = "Close Air Wings Panel"
+focus_mode = 0
+text = "X"
 
 [node name="ArrowPadPanel" type="PanelContainer" parent="RootControl" unique_id=741377953]
 layout_mode = 1
@@ -374,6 +479,11 @@ layout_mode = 2
 mouse_filter = 0
 text = "AVG SPEED: 0.0 km/s"
 
+[node name="ProfileMaxCapLabel" type="Label" parent="RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox"]
+layout_mode = 2
+mouse_filter = 0
+text = "MAX CAP: 0.0 km/s"
+
 [node name="ProfileRosterLabel" type="Label" parent="RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox"]
 layout_mode = 2
 mouse_filter = 0
@@ -384,14 +494,41 @@ visible = false
 layout_mode = 2
 mouse_filter = 0
 
+[node name="MinimapContainer" type="PanelContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -232.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = 232.0
+grow_horizontal = 0
+mouse_filter = 0
+
+[node name="TacticalMinimap" type="Control" parent="RootControl/MinimapContainer"]
+layout_mode = 2
+mouse_filter = 0
+script = ExtResource("3_tactical_minimap")
+
+[node name="MinimapMagnifyButton" type="Button" parent="RootControl/MinimapContainer/TacticalMinimap"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 6.0
+offset_right = 56.0
+offset_bottom = 30.0
+tooltip_text = "Toggle Tactical Minimap Size (1.0x / 1.5x)"
+focus_mode = 0
+text = "1.5x"
+
 [node name="SandboxConfigAnchor" type="MarginContainer" parent="RootControl" unique_id=91087565]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -330.0
+offset_left = -564.0
 offset_top = 12.0
-offset_right = -12.0
+offset_right = -246.0
 offset_bottom = 520.0
 grow_horizontal = 0
 mouse_filter = 2
@@ -604,6 +741,34 @@ layout_mode = 2
 max_value = 15.0
 
 [node name="BbIncBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/BattleshipRow" unique_id=116840178]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "+1"
+
+[node name="CarrierRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 4
+
+[node name="Label" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+text = "Carriers"
+
+[node name="CvDecBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow"]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "-1"
+
+[node name="CarrierSpin" type="SpinBox" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow"]
+custom_minimum_size = Vector2(72, 26)
+layout_mode = 2
+max_value = 6.0
+
+[node name="CvIncBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CarrierRow"]
 custom_minimum_size = Vector2(28, 26)
 layout_mode = 2
 focus_mode = 0

@@ -58,7 +58,7 @@ theme_override_constants/separation = 12
 [node name="TitleLabel" type="Label" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]
 layout_mode = 2
 mouse_filter = 0
-text = "SPACE FLEET RTT"
+text = "MILLENNIAL SIN: BATTLEFLEET"
 horizontal_alignment = 1
 
 [node name="SubtitleLabel" type="Label" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]

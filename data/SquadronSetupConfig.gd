@@ -88,7 +88,7 @@ func refresh_summary() -> void:
 		roster_summary = "Total: 0 Ships (Empty - defaults to 1 Destroyer)"
 		return
 
-	var ordered_keys: Array[String] = ["Battleship", "Cruiser", "Destroyer"]
+	var ordered_keys: Array[String] = ["Carrier", "Battleship", "Cruiser", "Destroyer"]
 	var parts: Array[String] = []
 	for k: String in ordered_keys:
 		if counts.has(k):

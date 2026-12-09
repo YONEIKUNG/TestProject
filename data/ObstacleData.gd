@@ -15,6 +15,9 @@ extends Resource
 ## If false (environmental/field hazards like nebulae, jamming, asteroid fields), submerged
 ## ships still obey pass_speed_cap_ratio * max_speed while inside the obstacle.
 @export var underpass_bypasses_penalty: bool = false
+## If true, Carrier Fighter/Bomber Wings detour around this massive physical obstacle (e.g., dense asteroids/debris).
+## If false (e.g., Ion Shoals / sensor nebulae), Strike Wings fly freely over it.
+@export var wings_must_detour: bool = false
 ## Passive reactor heat generation/dissipation modifier inside this field (Milestone 2 hook).
 @export_range(-1.0, 1.0, 0.05) var heat_modifier: float = 0.0
 ## Sensor range / detection modifier inside this field (negative = obscures radar; Milestone 3 hook).

@@ -11,11 +11,13 @@ enum ShipClassPreset {
 	CRUISER,
 	BATTLESHIP,
 	CUSTOM,
+	CARRIER,
 }
 
 static var DESTROYER_RES: ShipData = preload("res://data/destroyer.tres")
 static var CRUISER_RES: ShipData = preload("res://data/cruiser.tres")
 static var BATTLESHIP_RES: ShipData = preload("res://data/battleship.tres")
+static var CARRIER_RES: ShipData = preload("res://data/carrier.tres")
 
 @export var ship_class: ShipClassPreset = ShipClassPreset.DESTROYER:
 	set(value):
@@ -41,6 +43,8 @@ func resolve_ship_data() -> ShipData:
 			return CRUISER_RES
 		ShipClassPreset.BATTLESHIP:
 			return BATTLESHIP_RES
+		ShipClassPreset.CARRIER:
+			return CARRIER_RES
 		ShipClassPreset.CUSTOM:
 			return custom_ship_data if custom_ship_data != null else DESTROYER_RES
 	return DESTROYER_RES
@@ -57,4 +61,6 @@ func get_display_class_name() -> String:
 			return "Cruiser"
 		ShipClassPreset.BATTLESHIP:
 			return "Battleship"
+		ShipClassPreset.CARRIER:
+			return "Carrier"
 	return "Custom"

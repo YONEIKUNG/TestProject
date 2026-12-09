@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/units/StrikeWingUnit.gd" id="1_strike_wing"]
+
+[node name="StrikeWingUnit" type="Node2D"]
+top_level = true
+z_index = 15
+script = ExtResource("1_strike_wing")

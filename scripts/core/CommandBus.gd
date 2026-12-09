@@ -4,6 +4,9 @@ extends Node
 ## Keeps input and HUD strictly decoupled from simulation nodes and prepares
 ## for Host-Authoritative Co-op RPC routing in Milestone 4.
 
+## Multi-instance Co-op routing hook (0 = default local sector battle instance).
+var active_battle_id: int = 0
+
 enum FormationType {
 	LINE,
 	COLUMN,
@@ -49,6 +52,8 @@ signal squadron_stop_ordered(squadron_id: int)
 signal squadron_nudge_ordered(squadron_id: int, world_delta: Vector2)
 signal squadron_rotate_ordered(squadron_id: int, angle_delta_rad: float)
 signal group_move_ordered(squadron_ids: Array[int], target_pos: Vector2, target_facing: float, queue_order: bool, preserve_layout: bool)
+signal group_unified_formation_ordered(squadron_ids: Array[int], formation: FormationType)
+signal wing_order_issued(wing_instance_ids: Array[int], order_type: int, target_pos: Vector2, target_node: Node2D)
 
 
 func issue_move_order(
@@ -120,3 +125,19 @@ func issue_group_move_order(
 	preserve_layout: bool = false
 ) -> void:
 	group_move_ordered.emit(squadron_ids, target_pos, target_facing, queue_order, preserve_layout)
+
+
+func issue_group_unified_formation_order(
+	squadron_ids: Array[int],
+	formation: FormationType
+) -> void:
+	group_unified_formation_ordered.emit(squadron_ids, formation)
+
+
+func issue_wing_order(
+	wing_instance_ids: Array[int],
+	order_type: int,
+	target_pos: Vector2 = Vector2.ZERO,
+	target_node: Node2D = null
+) -> void:
+	wing_order_issued.emit(wing_instance_ids, order_type, target_pos, target_node)

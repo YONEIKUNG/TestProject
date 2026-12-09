@@ -8,5 +8,6 @@ obstacle_name = "Asteroid Cluster"
 is_passable = true
 pass_speed_cap_ratio = 0.2
 underpass_bypasses_penalty = false
+wings_must_detour = true
 heat_modifier = 0.15
 sensor_modifier = -0.15
