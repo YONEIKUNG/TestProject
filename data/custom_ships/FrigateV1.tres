@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ShipData" format=3 uid="uid://dpatrvo8wksfe"]
+
+[ext_resource type="Script" uid="uid://bfivqo8hua2up" path="res://data/ShipData.gd" id="1_urm4u"]
+
+[resource]
+script = ExtResource("1_urm4u")
+ship_class_name = "Frigate"
+speed_preview_kms = "Max: 600.0 km/s | Cruise: 480.0 km/s | Reverse: 300.0 km/s"
+max_speed = 300.0
+acceleration = 90.0
+turn_rate_deg = 70.0
+hull_radius = 15.0
+avoidance_radius = 30.0
+underpass_scale = 0.8
+underpass_dive_duration = 0.7
+hull_color = Color(0, 1, 0.56078434, 1)
+metadata/_custom_type_script = "uid://bfivqo8hua2up"

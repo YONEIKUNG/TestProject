@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="ShipData" format=3]
+[gd_resource type="Resource" script_class="ShipData" format=3 uid="uid://b7vbr3e2w6koq"]
 
 [ext_resource type="Script" uid="uid://bfivqo8hua2up" path="res://data/ShipData.gd" id="1_ship_data"]
 
@@ -16,21 +16,9 @@ lateral_drag = 1.6
 arrival_radius = 220.0
 hull_radius = 38.0
 avoidance_radius = 102.0
-underpass_scale = 0.5
-underpass_dive_duration = 1.0
-underpass_transition_speed_ratio = 0.75
-reverse_speed_ratio = 0.5
-rcs_speed_ratio = 0.25
-rcs_max_slide_time_sec = 2.0
-rcs_reenter_slide_time_sec = 1.6
-arrow_pad_max_slide_time_sec = 5.0
-arrow_pad_reenter_slide_time_sec = 4.2
-is_combat_ship = true
 armor_rating = 300.0
 base_traverse_speed = 220.0
 base_evasion_chance = 0.15
 evasion_max_charges = 1
-evasion_cooldown_sec = 5.0
-hitbox_epsilon = 2.0
 visual_scale = 1.9
 hull_color = Color(0.46, 0.58, 0.74, 1)
