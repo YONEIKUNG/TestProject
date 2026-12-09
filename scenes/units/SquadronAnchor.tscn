@@ -1,0 +1,10 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scenes/units/SquadronAnchor.gd" id="1_squadron_anchor"]
+[ext_resource type="PackedScene" path="res://scenes/units/ShipUnit.tscn" id="2_ship_unit"]
+[ext_resource type="Resource" path="res://data/destroyer.tres" id="3_destroyer_data"]
+
+[node name="SquadronAnchor" type="Node2D"]
+script = ExtResource("1_squadron_anchor")
+ship_scene = ExtResource("2_ship_unit")
+default_ship_data = ExtResource("3_destroyer_data")

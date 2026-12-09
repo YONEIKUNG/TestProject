@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="ShipData" format=3 uid="uid://dxpatwo72w00o"]
+
+[ext_resource type="Script" uid="uid://bfivqo8hua2up" path="res://data/ShipData.gd" id="1_ship_data"]
+
+[resource]
+script = ExtResource("1_ship_data")
+ship_class_name = "Destroyer"
+ship_size_tier = 1
+is_default_ship = true
+speed_preview_kms = "Max: 320.0 km/s | Cruise: 256.0 km/s | Reverse: 160.0 km/s"
+max_speed = 160.0
+acceleration = 82.0
+turn_rate_deg = 60.0
+angular_accel_deg = 100.0
+lateral_drag = 2.6
+arrival_radius = 140.0
+hull_radius = 20.0
+avoidance_radius = 54.0
+underpass_scale = 0.5
+underpass_dive_duration = 1.0
+underpass_transition_speed_ratio = 0.75
+reverse_speed_ratio = 0.5
+rcs_speed_ratio = 0.25
+rcs_max_slide_time_sec = 2.0
+rcs_reenter_slide_time_sec = 1.6
+arrow_pad_max_slide_time_sec = 5.0
+arrow_pad_reenter_slide_time_sec = 4.2
+is_combat_ship = true
+armor_rating = 60.0
+base_traverse_speed = 380.0
+base_evasion_chance = 0.85
+evasion_max_charges = 2
+evasion_cooldown_sec = 5.0
+hitbox_epsilon = 2.0
+visual_scale = 1.0
+hull_color = Color(0.72, 0.82, 0.92, 1)

@@ -1,0 +1,672 @@
+[gd_scene format=3 uid="uid://tpvbqjferhq"]
+
+[ext_resource type="Script" uid="uid://dt6qpnyf0iylt" path="res://scenes/ui/TacticalHUD.gd" id="1_tactical_hud"]
+[ext_resource type="Theme" path="res://assets/themes/tactical_ui_theme.tres" id="2_tactical_theme"]
+
+[node name="TacticalHUD" type="CanvasLayer" unique_id=1623380123]
+layer = 10
+script = ExtResource("1_tactical_hud")
+
+[node name="RootControl" type="Control" parent="." unique_id=1714732075]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_tactical_theme")
+
+[node name="NavBarPanel" type="PanelContainer" parent="RootControl" unique_id=274913934]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -450.0
+offset_top = -194.0
+offset_right = 450.0
+offset_bottom = -56.0
+grow_horizontal = 2
+grow_vertical = 0
+scale = Vector2(0.85, 0.85)
+
+[node name="NavMargin" type="MarginContainer" parent="RootControl/NavBarPanel" unique_id=892043032]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="NavVBox" type="VBoxContainer" parent="RootControl/NavBarPanel/NavMargin" unique_id=725712514]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 8
+
+[node name="CommandRow" type="HBoxContainer" parent="RootControl/NavBarPanel/NavMargin/NavVBox" unique_id=502227766]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="StopButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow" unique_id=936705145]
+custom_minimum_size = Vector2(68, 38)
+layout_mode = 2
+tooltip_text = "STOP: Cancel active paths and reform each Squadron around its Flagship"
+focus_mode = 0
+text = "STOP"
+
+[node name="FormationButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow" unique_id=2146611651]
+custom_minimum_size = Vector2(108, 38)
+layout_mode = 2
+tooltip_text = "Open Formation Sub-Menu: Line, Column, Wedge, Dispersed"
+focus_mode = 0
+text = "FORMATION
+LINE"
+
+[node name="IntervalButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow" unique_id=944139266]
+custom_minimum_size = Vector2(102, 38)
+layout_mode = 2
+tooltip_text = "Open Interval Sub-Menu: Close, Compact, Standard, Loose, Independent"
+focus_mode = 0
+text = "INTERVAL
+STANDARD"
+
+[node name="CompositionButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow" unique_id=992118663]
+custom_minimum_size = Vector2(114, 38)
+layout_mode = 2
+tooltip_text = "Open Composition Sub-Menu: Capital Lead, Cruiser Lead, Destroyer Screen, Balanced, Citadel, Bulwark"
+focus_mode = 0
+text = "COMPOSITION
+BALANCED"
+
+[node name="FlagshipButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow" unique_id=610363612]
+custom_minimum_size = Vector2(96, 38)
+layout_mode = 2
+tooltip_text = "Open Flagship Position Sub-Menu: Front, Center, Rear (overrides Composition)"
+focus_mode = 0
+text = "FLAGSHIP
+FRONT"
+
+[node name="RanksBox" type="HBoxContainer" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow" unique_id=780603561]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 4
+
+[node name="RankDecButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/RanksBox" unique_id=1809541797]
+custom_minimum_size = Vector2(30, 38)
+layout_mode = 2
+tooltip_text = "Decrease Formation Ranks (-)"
+focus_mode = 0
+text = "-"
+
+[node name="RankLabel" type="Label" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/RanksBox" unique_id=2091952905]
+custom_minimum_size = Vector2(54, 38)
+layout_mode = 2
+mouse_filter = 0
+text = "RANKS
+R2"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RankIncButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/RanksBox" unique_id=1297545540]
+custom_minimum_size = Vector2(30, 38)
+layout_mode = 2
+tooltip_text = "Increase Formation Ranks (+)"
+focus_mode = 0
+text = "+"
+
+[node name="WaitButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow" unique_id=491488339]
+custom_minimum_size = Vector2(84, 38)
+layout_mode = 2
+tooltip_text = "Toggle Wait-for-Stragglers (ON: 25% floor, Flagship never ignored)"
+focus_mode = 0
+text = "WAIT ON"
+
+[node name="PassButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow" unique_id=72895386]
+custom_minimum_size = Vector2(84, 38)
+layout_mode = 2
+tooltip_text = "Toggle Pass-Through Obstacles & Friendlies (OFF = Detour, ON = Cut Straight)"
+focus_mode = 0
+text = "AVOID"
+
+[node name="TimeSep" type="VSeparator" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="TimeControlBox" type="HBoxContainer" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 4
+
+[node name="TimePauseButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/TimeControlBox"]
+custom_minimum_size = Vector2(36, 38)
+layout_mode = 2
+tooltip_text = "Pause Simulation (0x) [P]"
+focus_mode = 0
+text = "||"
+
+[node name="TimeNormalButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/TimeControlBox"]
+custom_minimum_size = Vector2(36, 38)
+layout_mode = 2
+tooltip_text = "Normal Speed (1x)"
+focus_mode = 0
+text = ">"
+
+[node name="TimeFastButton" type="Button" parent="RootControl/NavBarPanel/NavMargin/NavVBox/CommandRow/TimeControlBox"]
+custom_minimum_size = Vector2(44, 38)
+layout_mode = 2
+tooltip_text = "Fast Speed (3x)"
+focus_mode = 0
+text = ">>>"
+
+[node name="UnitCardsRow" type="HBoxContainer" parent="RootControl/NavBarPanel/NavMargin/NavVBox" unique_id=1609920580]
+custom_minimum_size = Vector2(0, 74)
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="SubMenuPanel" type="PanelContainer" parent="RootControl" unique_id=745647135]
+visible = false
+layout_mode = 0
+offset_left = 700.0
+offset_top = 800.0
+offset_right = 1100.0
+offset_bottom = 848.0
+scale = Vector2(0.85, 0.85)
+
+[node name="SubMenuMargin" type="MarginContainer" parent="RootControl/SubMenuPanel" unique_id=1293431501]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="SubMenuRow" type="HBoxContainer" parent="RootControl/SubMenuPanel/SubMenuMargin" unique_id=1093574328]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="ArrowPadPanel" type="PanelContainer" parent="RootControl" unique_id=741377953]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -74.0
+offset_top = -270.0
+offset_right = 74.0
+offset_bottom = -184.0
+grow_horizontal = 2
+grow_vertical = 0
+scale = Vector2(0.85, 0.85)
+
+[node name="ArrowMargin" type="MarginContainer" parent="RootControl/ArrowPadPanel" unique_id=132189111]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 6
+
+[node name="ArrowGrid" type="GridContainer" parent="RootControl/ArrowPadPanel/ArrowMargin" unique_id=2091990130]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 3
+
+[node name="RotPortButton" type="Button" parent="RootControl/ArrowPadPanel/ArrowMargin/ArrowGrid" unique_id=890349511]
+custom_minimum_size = Vector2(40, 34)
+layout_mode = 2
+tooltip_text = "Rotate Port (-15 deg)"
+focus_mode = 0
+text = "↺"
+
+[node name="NudgeUpButton" type="Button" parent="RootControl/ArrowPadPanel/ArrowMargin/ArrowGrid" unique_id=1021834626]
+custom_minimum_size = Vector2(40, 34)
+layout_mode = 2
+tooltip_text = "Advance Forward (RCS Nudge)"
+focus_mode = 0
+text = "↑"
+
+[node name="RotStbdButton" type="Button" parent="RootControl/ArrowPadPanel/ArrowMargin/ArrowGrid" unique_id=1876253047]
+custom_minimum_size = Vector2(40, 34)
+layout_mode = 2
+tooltip_text = "Rotate Starboard (+15 deg)"
+focus_mode = 0
+text = "↻"
+
+[node name="NudgePortButton" type="Button" parent="RootControl/ArrowPadPanel/ArrowMargin/ArrowGrid" unique_id=1889917782]
+custom_minimum_size = Vector2(40, 34)
+layout_mode = 2
+tooltip_text = "Slide Port (Left RCS Nudge)"
+focus_mode = 0
+text = "←"
+
+[node name="NudgeDownButton" type="Button" parent="RootControl/ArrowPadPanel/ArrowMargin/ArrowGrid" unique_id=2068533867]
+custom_minimum_size = Vector2(40, 34)
+layout_mode = 2
+tooltip_text = "Fallback Astern (RCS Nudge)"
+focus_mode = 0
+text = "↓"
+
+[node name="NudgeStbdButton" type="Button" parent="RootControl/ArrowPadPanel/ArrowMargin/ArrowGrid" unique_id=915087753]
+custom_minimum_size = Vector2(40, 34)
+layout_mode = 2
+tooltip_text = "Slide Starboard (Right RCS Nudge)"
+focus_mode = 0
+text = "→"
+
+[node name="SpeedPanel" type="PanelContainer" parent="RootControl" unique_id=2113859761]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -176.0
+offset_right = 204.0
+offset_bottom = -56.0
+grow_vertical = 0
+scale = Vector2(0.85, 0.85)
+
+[node name="SpeedMargin" type="MarginContainer" parent="RootControl/SpeedPanel" unique_id=1353526990]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="SpeedVBox" type="VBoxContainer" parent="RootControl/SpeedPanel/SpeedMargin" unique_id=1626075134]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="SpeedRow" type="HBoxContainer" parent="RootControl/SpeedPanel/SpeedMargin/SpeedVBox" unique_id=1644149582]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="SpeedDecButton" type="Button" parent="RootControl/SpeedPanel/SpeedMargin/SpeedVBox/SpeedRow" unique_id=1015972492]
+custom_minimum_size = Vector2(36, 34)
+layout_mode = 2
+tooltip_text = "Decrease Squadron/Group Speed Limit (25% steps)"
+focus_mode = 0
+text = "-"
+
+[node name="SpeedLabel" type="Label" parent="RootControl/SpeedPanel/SpeedMargin/SpeedVBox/SpeedRow" unique_id=587259225]
+custom_minimum_size = Vector2(74, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+text = "100%"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SpeedIncButton" type="Button" parent="RootControl/SpeedPanel/SpeedMargin/SpeedVBox/SpeedRow" unique_id=1278084627]
+custom_minimum_size = Vector2(36, 34)
+layout_mode = 2
+tooltip_text = "Increase Squadron/Group Speed Limit (25% steps)"
+focus_mode = 0
+text = "+"
+
+[node name="LockFacingButton" type="Button" parent="RootControl/SpeedPanel/SpeedMargin/SpeedVBox" unique_id=1929902036]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+tooltip_text = "Lock Facing / Reverse Movement (<= 50% speed when reversing without spinning nose)"
+focus_mode = 0
+text = "LOCK FACING"
+
+[node name="LockStatusLabel" type="Label" parent="RootControl/SpeedPanel/SpeedMargin/SpeedVBox"]
+visible = false
+layout_mode = 2
+mouse_filter = 0
+text = "NO TARGET LOCKED"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="UnitProfilePanel" type="PanelContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -188.0
+offset_right = -18.0
+offset_bottom = -56.0
+grow_horizontal = 0
+grow_vertical = 0
+scale = Vector2(0.85, 0.85)
+
+[node name="ProfileMargin" type="MarginContainer" parent="RootControl/UnitProfilePanel"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="ProfileVBox" type="VBoxContainer" parent="RootControl/UnitProfilePanel/ProfileMargin"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 5
+
+[node name="ProfileHeaderLabel" type="Label" parent="RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox"]
+layout_mode = 2
+mouse_filter = 0
+text = "SQ-1"
+
+[node name="ProfileDivider" type="HSeparator" parent="RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="ProfileSpeedLabel" type="Label" parent="RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox"]
+layout_mode = 2
+mouse_filter = 0
+text = "AVG SPEED: 0.0 km/s"
+
+[node name="ProfileRosterLabel" type="Label" parent="RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox"]
+layout_mode = 2
+mouse_filter = 0
+text = "Destroyer: 0"
+
+[node name="FutureCombatMetricsContainer" type="VBoxContainer" parent="RootControl/UnitProfilePanel/ProfileMargin/ProfileVBox"]
+visible = false
+layout_mode = 2
+mouse_filter = 0
+
+[node name="SandboxConfigAnchor" type="MarginContainer" parent="RootControl" unique_id=91087565]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -330.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = 520.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="ConfigVBox" type="VBoxContainer" parent="RootControl/SandboxConfigAnchor" unique_id=2142169469]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="ConfigToggleButton" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox" unique_id=748234627]
+custom_minimum_size = Vector2(120, 32)
+layout_mode = 2
+size_flags_horizontal = 8
+tooltip_text = "Toggle Sandbox Config Panel (1-10 Squadrons, Templates, Live Roster & Tuning)"
+focus_mode = 0
+text = "Config [v]"
+
+[node name="ConfigPanel" type="PanelContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox" unique_id=1864644828]
+visible = false
+layout_mode = 2
+
+[node name="ConfigMargin" type="MarginContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel" unique_id=290675921]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="ConfigRows" type="VBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin" unique_id=899194943]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 8
+
+[node name="FleetSetupRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="FleetSetupPopupBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/FleetSetupRow"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Re-open Pre-Battle Fleet Setup Popup (1-10 custom or default Squadrons)"
+focus_mode = 0
+text = "Fleet Setup Popup"
+
+[node name="ResetDefaultBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/FleetSetupRow"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Immediately reset back to the 3 Default Test Squadrons"
+focus_mode = 0
+text = "Reset Default (3 SQ)"
+
+[node name="SquadronCountRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=270205506]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="SqCountLabel" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/SquadronCountRow" unique_id=1632109502]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+text = "Squadrons: 3 / 10"
+
+[node name="AddSqButton" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/SquadronCountRow" unique_id=792898768]
+custom_minimum_size = Vector2(46, 28)
+layout_mode = 2
+focus_mode = 0
+text = "+ SQ"
+
+[node name="RemoveSqButton" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/SquadronCountRow" unique_id=1131340627]
+custom_minimum_size = Vector2(46, 28)
+layout_mode = 2
+focus_mode = 0
+text = "- SQ"
+
+[node name="TargetSqRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=180280664]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="Label" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/TargetSqRow" unique_id=1287113698]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+text = "Edit Squadron"
+
+[node name="TargetSqOption" type="OptionButton" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/TargetSqRow" unique_id=1598647078]
+custom_minimum_size = Vector2(110, 28)
+layout_mode = 2
+focus_mode = 0
+
+[node name="TemplateGrid" type="GridContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=445676135]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="TplDestroyerBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/TemplateGrid" unique_id=1085039729]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Apply 8 Destroyers"
+focus_mode = 0
+text = "Destroyer Sq"
+
+[node name="TplCruiserBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/TemplateGrid" unique_id=1382201730]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Apply 4 Cruisers"
+focus_mode = 0
+text = "Cruiser Sq"
+
+[node name="TplBattleshipBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/TemplateGrid" unique_id=2117741472]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Apply 2 Battleships"
+focus_mode = 0
+text = "Battleship Sq"
+
+[node name="TplMixedBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/TemplateGrid" unique_id=1512032266]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Apply 1 Battleship + 2 Cruisers + 5 Destroyers"
+focus_mode = 0
+text = "Mixed Taskforce"
+
+[node name="DestroyerRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=1306280913]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 4
+
+[node name="Label" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/DestroyerRow" unique_id=1616454454]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+text = "Destroyers"
+
+[node name="DdDecBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/DestroyerRow" unique_id=713146053]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "-1"
+
+[node name="DestroyerSpin" type="SpinBox" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/DestroyerRow" unique_id=159300882]
+custom_minimum_size = Vector2(72, 26)
+layout_mode = 2
+max_value = 30.0
+value = 12.0
+
+[node name="DdIncBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/DestroyerRow" unique_id=2108722158]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "+1"
+
+[node name="CruiserRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=1247615002]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 4
+
+[node name="Label" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CruiserRow" unique_id=590128838]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+text = "Cruisers"
+
+[node name="CaDecBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CruiserRow" unique_id=1570683311]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "-1"
+
+[node name="CruiserSpin" type="SpinBox" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CruiserRow" unique_id=1267026780]
+custom_minimum_size = Vector2(72, 26)
+layout_mode = 2
+max_value = 20.0
+
+[node name="CaIncBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/CruiserRow" unique_id=38394317]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "+1"
+
+[node name="BattleshipRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=726490490]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 4
+
+[node name="Label" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/BattleshipRow" unique_id=57311446]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+text = "Battleships"
+
+[node name="BbDecBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/BattleshipRow" unique_id=488496138]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "-1"
+
+[node name="BattleshipSpin" type="SpinBox" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/BattleshipRow" unique_id=1322400708]
+custom_minimum_size = Vector2(72, 26)
+layout_mode = 2
+max_value = 15.0
+
+[node name="BbIncBtn" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/BattleshipRow" unique_id=116840178]
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+focus_mode = 0
+text = "+1"
+
+[node name="ApplyRosterButton" type="Button" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=1727097409]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+focus_mode = 0
+text = "Apply Roster"
+
+[node name="UnderpassScaleRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=144884131]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="Label" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/UnderpassScaleRow" unique_id=931492241]
+layout_mode = 2
+mouse_filter = 0
+text = "Underpass Scale"
+
+[node name="UnderpassScaleSlider" type="HSlider" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/UnderpassScaleRow" unique_id=1829325775]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+min_value = 0.3
+max_value = 0.95
+step = 0.05
+value = 0.5
+
+[node name="UnderpassScaleLabel" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/UnderpassScaleRow" unique_id=1995864272]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+mouse_filter = 0
+text = "0.50x"
+horizontal_alignment = 2
+
+[node name="TimeoutRow" type="HBoxContainer" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=1701135340]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="Label" type="Label" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/TimeoutRow" unique_id=1701665845]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+text = "Straggler Timeout (s)"
+
+[node name="StragglerTimeoutSpin" type="SpinBox" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows/TimeoutRow" unique_id=1480232569]
+custom_minimum_size = Vector2(80, 26)
+layout_mode = 2
+min_value = 0.5
+max_value = 15.0
+step = 0.5
+value = 3.0
+
+[node name="SameClassUnderpassCheck" type="CheckButton" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows" unique_id=981432227]
+layout_mode = 2
+focus_mode = 0
+button_pressed = true
+text = "Same-Class Underpass"
+
+[node name="DummyPatrolCheck" type="CheckButton" parent="RootControl/SandboxConfigAnchor/ConfigVBox/ConfigPanel/ConfigMargin/ConfigRows"]
+layout_mode = 2
+focus_mode = 0
+text = "Dummy Patrol"

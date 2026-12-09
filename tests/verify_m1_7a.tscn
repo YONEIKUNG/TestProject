@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/verify_m1_7a.gd" id="1_verify_m1_7a"]
+
+[node name="VerifyM1_7a" type="Node"]
+script = ExtResource("1_verify_m1_7a")

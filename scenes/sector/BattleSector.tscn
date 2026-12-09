@@ -1,0 +1,89 @@
+[gd_scene format=3 uid="uid://dbn2gnvlelp4l"]
+
+[ext_resource type="Script" uid="uid://c84wq0pyhwsna" path="res://scenes/sector/BattleSector.gd" id="1_battle_sector"]
+[ext_resource type="PackedScene" path="res://scenes/sector/CameraRig.tscn" id="2_camera_rig"]
+[ext_resource type="PackedScene" path="res://scenes/sector/SectorObstacle.tscn" id="4_sector_obstacle"]
+[ext_resource type="PackedScene" uid="uid://tpvbqjferhq" path="res://scenes/ui/TacticalHUD.tscn" id="5_tactical_hud"]
+[ext_resource type="Resource" path="res://data/obstacle_square.tres" id="9_obs_square"]
+[ext_resource type="Resource" path="res://data/obstacle_triangle.tres" id="10_obs_triangle"]
+[ext_resource type="Resource" path="res://data/obstacle_circle.tres" id="11_obs_circle"]
+[ext_resource type="PackedScene" path="res://scenes/sector/DummyTarget.tscn" id="13_dummy_target"]
+[ext_resource type="PackedScene" path="res://scenes/ui/MainMenu.tscn" id="14_main_menu"]
+[ext_resource type="Script" uid="uid://w1tob4w6c4ka" path="res://data/ShipGroupEntry.gd" id="15_ship_group_entry"]
+[ext_resource type="Script" uid="uid://bvm2817612shn" path="res://data/SquadronSetupConfig.gd" id="16_squadron_setup_cfg"]
+[ext_resource type="PackedScene" path="res://scenes/ui/FleetSetupPopup.tscn" id="17_fleet_setup_popup"]
+
+[sub_resource type="Resource" id="ShipGroupEntry_sq1_dd"]
+script = ExtResource("15_ship_group_entry")
+quantity = 12
+
+[sub_resource type="Resource" id="SquadronSetupConfig_sq1"]
+script = ExtResource("16_squadron_setup_cfg")
+spawn_position = Vector2(-360, 40)
+ship_groups = Array[ExtResource("15_ship_group_entry")]([SubResource("ShipGroupEntry_sq1_dd")])
+roster_summary = "Total: 12 Ships (12 Destroyer)"
+
+[sub_resource type="Resource" id="ShipGroupEntry_sq2_bb"]
+script = ExtResource("15_ship_group_entry")
+ship_class = 2
+quantity = 1
+
+[sub_resource type="Resource" id="ShipGroupEntry_sq2_ca"]
+script = ExtResource("15_ship_group_entry")
+ship_class = 1
+quantity = 1
+
+[sub_resource type="Resource" id="ShipGroupEntry_sq2_dd"]
+script = ExtResource("15_ship_group_entry")
+quantity = 6
+
+[sub_resource type="Resource" id="SquadronSetupConfig_sq2"]
+script = ExtResource("16_squadron_setup_cfg")
+squadron_name = "SQ-2"
+spawn_position = Vector2(-90, 40)
+ship_groups = Array[ExtResource("15_ship_group_entry")]([SubResource("ShipGroupEntry_sq2_bb"), SubResource("ShipGroupEntry_sq2_ca"), SubResource("ShipGroupEntry_sq2_dd")])
+roster_summary = "Total: 8 Ships (1 Battleship, 1 Cruiser, 6 Destroyer)"
+
+[sub_resource type="Resource" id="ShipGroupEntry_sq3_dd"]
+script = ExtResource("15_ship_group_entry")
+quantity = 6
+
+[sub_resource type="Resource" id="SquadronSetupConfig_sq3"]
+script = ExtResource("16_squadron_setup_cfg")
+squadron_name = "SQ-3"
+spawn_position = Vector2(200, 40)
+ship_groups = Array[ExtResource("15_ship_group_entry")]([SubResource("ShipGroupEntry_sq3_dd")])
+roster_summary = "Total: 6 Ships (6 Destroyer)"
+
+[node name="BattleSector" type="Node2D" unique_id=2001624285]
+script = ExtResource("1_battle_sector")
+squadron_configs = Array[ExtResource("16_squadron_setup_cfg")]([SubResource("SquadronSetupConfig_sq1"), SubResource("SquadronSetupConfig_sq2"), SubResource("SquadronSetupConfig_sq3")])
+total_fleet_summary = "Fleet: 3 Squadrons | 26 Ships"
+
+[node name="CameraRig" parent="." unique_id=1058850971 instance=ExtResource("2_camera_rig")]
+zoom = Vector2(0.75, 0.75)
+
+[node name="ObstacleTriangle" parent="." unique_id=1047269413 instance=ExtResource("4_sector_obstacle")]
+position = Vector2(-680, -340)
+shape_type = 1
+obstacle_data = ExtResource("10_obs_triangle")
+
+[node name="ObstacleSquare" parent="." unique_id=1112387093 instance=ExtResource("4_sector_obstacle")]
+position = Vector2(560, -320)
+obstacle_data = ExtResource("9_obs_square")
+
+[node name="ObstacleCircle" parent="." unique_id=128643654 instance=ExtResource("4_sector_obstacle")]
+position = Vector2(520, 380)
+shape_type = 2
+obstacle_data = ExtResource("11_obs_circle")
+radius = 115.0
+
+[node name="DummyTarget" parent="." unique_id=1615732459 instance=ExtResource("13_dummy_target")]
+position = Vector2(860, 40)
+patrol_enabled = true
+
+[node name="TacticalHUD" parent="." unique_id=618986111 instance=ExtResource("5_tactical_hud")]
+
+[node name="MainMenu" parent="." unique_id=154513869 instance=ExtResource("14_main_menu")]
+
+[node name="FleetSetupPopup" parent="." unique_id=597901322 instance=ExtResource("17_fleet_setup_popup")]

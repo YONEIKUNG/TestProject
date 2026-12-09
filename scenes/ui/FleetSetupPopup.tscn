@@ -1,0 +1,156 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/FleetSetupPopup.gd" id="1_fleet_setup"]
+[ext_resource type="Theme" path="res://assets/themes/tactical_ui_theme.tres" id="2_tactical_theme"]
+
+[node name="FleetSetupPopup" type="CanvasLayer"]
+layer = 25
+script = ExtResource("1_fleet_setup")
+
+[node name="RootControl" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("2_tactical_theme")
+
+[node name="Backdrop" type="ColorRect" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.02, 0.04, 0.07, 0.80)
+
+[node name="CenterBox" type="CenterContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="PopupPanel" type="PanelContainer" parent="RootControl/CenterBox"]
+custom_minimum_size = Vector2(1140, 560)
+layout_mode = 2
+mouse_filter = 0
+
+[node name="PopupMargin" type="MarginContainer" parent="RootControl/CenterBox/PopupPanel"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="PopupVBox" type="VBoxContainer" parent="RootControl/CenterBox/PopupPanel/PopupMargin"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 14
+
+[node name="HeaderBar" type="HBoxContainer" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 10
+
+[node name="TitleLabel" type="Label" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/HeaderBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+theme_override_colors/font_color = Color(0.32, 0.94, 1, 1)
+theme_override_font_sizes/font_size = 20
+text = "PRE-BATTLE FLEET SETUP"
+
+[node name="SqDecButton" type="Button" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/HeaderBar"]
+custom_minimum_size = Vector2(36, 34)
+layout_mode = 2
+tooltip_text = "Remove a Squadron card (min 1)"
+focus_mode = 0
+text = "-"
+
+[node name="SqCountLabel" type="Label" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/HeaderBar"]
+custom_minimum_size = Vector2(138, 34)
+layout_mode = 2
+mouse_filter = 0
+text = "Squadrons: 1 / 10"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SqIncButton" type="Button" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/HeaderBar"]
+custom_minimum_size = Vector2(36, 34)
+layout_mode = 2
+tooltip_text = "Add a Squadron card (max 10)"
+focus_mode = 0
+text = "+"
+
+[node name="HeaderSep" type="VSeparator" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/HeaderBar"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="LoadDefaultButton" type="Button" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/HeaderBar"]
+custom_minimum_size = Vector2(156, 34)
+layout_mode = 2
+tooltip_text = "Load the 3 standard default test Squadrons (SQ-1: 12 DD, SQ-2: 1 BB + 1 CA + 6 DD, SQ-3: 6 DD)"
+focus_mode = 0
+text = "Load Default (3 SQ)"
+
+[node name="RefreshShipsButton" type="Button" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/HeaderBar"]
+custom_minimum_size = Vector2(124, 34)
+layout_mode = 2
+tooltip_text = "Re-scan res://data/ and res://data/custom_ships/ for newly created ShipData (.tres) files"
+focus_mode = 0
+text = "Refresh Ships"
+
+[node name="HeaderDivider" type="HSeparator" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="HintLabel" type="Label" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_colors/font_color = Color(0.68, 0.78, 0.88, 1)
+text = "Configure 1-10 temporary test Squadrons below. Choose Ship Type & Quantity per card, or click 'Load Default (3 SQ)'."
+
+[node name="CardsScroll" type="ScrollContainer" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox"]
+custom_minimum_size = Vector2(0, 360)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 0
+vertical_scroll_mode = 0
+
+[node name="CardsRow" type="HBoxContainer" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/CardsScroll"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 0
+theme_override_constants/separation = 12
+
+[node name="FooterDivider" type="HSeparator" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="ActionBar" type="HBoxContainer" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 28
+alignment = 1
+
+[node name="ExitButton" type="Button" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/ActionBar"]
+custom_minimum_size = Vector2(156, 42)
+layout_mode = 2
+tooltip_text = "Exit the test application immediately"
+focus_mode = 0
+text = "Exit"
+
+[node name="ConfirmButton" type="Button" parent="RootControl/CenterBox/PopupPanel/PopupMargin/PopupVBox/ActionBar"]
+custom_minimum_size = Vector2(196, 42)
+layout_mode = 2
+tooltip_text = "Spawn configured Squadrons and begin tactical sandbox at 1x speed"
+focus_mode = 0
+text = "Confirm"

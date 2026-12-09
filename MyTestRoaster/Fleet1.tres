@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SquadronSetupConfig" format=3 uid="uid://bg2w6wdbgd42p"]
+
+[ext_resource type="Script" uid="uid://bvm2817612shn" path="res://data/SquadronSetupConfig.gd" id="1_idrvl"]
+[ext_resource type="Script" uid="uid://w1tob4w6c4ka" path="res://data/ShipGroupEntry.gd" id="2_3vj5l"]
+
+[sub_resource type="Resource" id="Resource_ghlng"]
+script = ExtResource("2_3vj5l")
+ship_class = 1
+metadata/_custom_type_script = "uid://w1tob4w6c4ka"
+
+[sub_resource type="Resource" id="Resource_a4oai"]
+script = ExtResource("2_3vj5l")
+ship_class = 2
+metadata/_custom_type_script = "uid://w1tob4w6c4ka"
+
+[resource]
+script = ExtResource("1_idrvl")
+default_formation = 1
+ship_groups = Array[ExtResource("2_3vj5l")]([SubResource("Resource_ghlng"), SubResource("Resource_a4oai")])
+roster_summary = "Total: 8 Ships (4 Battleship, 4 Cruiser)"
+metadata/_custom_type_script = "uid://bvm2817612shn"

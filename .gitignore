@@ -1,0 +1,14 @@
+# Godot 4 generated caches & local artifacts
+.godot/
+*.tmp
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor / IDE temporary files
+*.swp
+*.swo
+*~

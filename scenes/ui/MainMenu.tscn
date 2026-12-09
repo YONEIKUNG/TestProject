@@ -1,0 +1,136 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/MainMenu.gd" id="1_main_menu"]
+[ext_resource type="Theme" path="res://assets/themes/tactical_ui_theme.tres" id="2_tactical_theme"]
+
+[node name="MainMenu" type="CanvasLayer"]
+layer = 20
+script = ExtResource("1_main_menu")
+
+[node name="RootControl" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("2_tactical_theme")
+
+[node name="DimBackdrop" type="ColorRect" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.01, 0.02, 0.05, 0.72)
+
+[node name="CenterBox" type="CenterContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="MenuPanel" type="PanelContainer" parent="RootControl/CenterBox"]
+custom_minimum_size = Vector2(380, 0)
+layout_mode = 2
+mouse_filter = 0
+
+[node name="MenuMargin" type="MarginContainer" parent="RootControl/CenterBox/MenuPanel"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 20
+
+[node name="MainVBox" type="VBoxContainer" parent="RootControl/CenterBox/MenuPanel/MenuMargin"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 12
+
+[node name="TitleLabel" type="Label" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]
+layout_mode = 2
+mouse_filter = 0
+text = "SPACE FLEET RTT"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]
+layout_mode = 2
+mouse_filter = 0
+text = "TACTICAL MENU"
+horizontal_alignment = 1
+
+[node name="Divider" type="HSeparator" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="ResumeButton" type="Button" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+focus_mode = 0
+text = "Resume"
+
+[node name="KeybindingButton" type="Button" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+focus_mode = 0
+text = "Keybinding"
+
+[node name="ExitButton" type="Button" parent="RootControl/CenterBox/MenuPanel/MenuMargin/MainVBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+focus_mode = 0
+text = "Exit"
+
+[node name="KeybindingVBox" type="VBoxContainer" parent="RootControl/CenterBox/MenuPanel/MenuMargin"]
+visible = false
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 10
+
+[node name="KeybindTitle" type="Label" parent="RootControl/CenterBox/MenuPanel/MenuMargin/KeybindingVBox"]
+layout_mode = 2
+mouse_filter = 0
+text = "KEYBINDINGS (SESSION ONLY)"
+horizontal_alignment = 1
+
+[node name="KeybindDivider" type="HSeparator" parent="RootControl/CenterBox/MenuPanel/MenuMargin/KeybindingVBox"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="KeybindGrid" type="GridContainer" parent="RootControl/CenterBox/MenuPanel/MenuMargin/KeybindingVBox"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="FooterDivider" type="HSeparator" parent="RootControl/CenterBox/MenuPanel/MenuMargin/KeybindingVBox"]
+layout_mode = 2
+mouse_filter = 0
+
+[node name="KeybindFooter" type="HBoxContainer" parent="RootControl/CenterBox/MenuPanel/MenuMargin/KeybindingVBox"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 10
+
+[node name="DefaultButton" type="Button" parent="RootControl/CenterBox/MenuPanel/MenuMargin/KeybindingVBox/KeybindFooter"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Default"
+
+[node name="BackButton" type="Button" parent="RootControl/CenterBox/MenuPanel/MenuMargin/KeybindingVBox/KeybindFooter"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Back"
